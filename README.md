@@ -1,6 +1,6 @@
 # TuntasHQ
 
-Release-one backend for the [approved PRD](TuntasHQ-PRD.md) and [technical design](TuntasHQ-TECHNICAL-DESIGN.md). Node 24, TypeScript strict mode, Express 5, PostgreSQL and `pg`. WhatsApp collects a problem and location; a single admin manages tickets through Postman.
+Backend and reporter portal for the [approved PRD](TuntasHQ-PRD.md), [technical design](TuntasHQ-TECHNICAL-DESIGN.md), and [reporter-portal extension](docs/reporter-portal.md). Node 24, TypeScript strict mode, Express 5, PostgreSQL and `pg`; React and Vite in `frontend/`. WhatsApp collects a problem and location; a single admin manages accounts and tickets through Postman. Active reporters sign in to read ticket history across all departments.
 
 ## Setup
 
@@ -20,6 +20,17 @@ npm run dev
 
 Setup creates exactly one admin and refuses to reset an existing account. Migration checksums prevent silent changes to applied SQL. The server validates configuration before listening. For compiled execution: `npm run build`, then `npm start`. Ship `src/db/migrations` with the compiled application; migrations run explicitly, never automatically on server start.
 
+## Reporter portal
+
+Start the portal in a second terminal from this directory:
+
+```powershell
+npm ci --prefix frontend
+npm run dev --prefix frontend
+```
+
+Open **http://localhost:5173**. Vite proxies `/api` to `http://127.0.0.1:3000`, preserving the browser Origin. Set `PORTAL_ORIGIN=http://localhost:5173` in the backend `.env`. Provision a reporter username/password through the protected Postman API before signing in. Existing reporters are preserved by migration `002_reporter_portal.sql`; the admin must explicitly provision credentials for each one. There is no shared/default password. See [portal account rules, API contract, production deployment, and verification](docs/reporter-portal.md).
+
 ## WhatsApp integration
 
 Follow [the live verification runbook](docs/verification.md). Only `/webhooks/whatsapp` needs a public HTTPS tunnel. A Cloudflare Tunnel example is included there. Subscribe the Meta app to `messages`, complete GET challenge verification, and send from your Meta-allowed personal recipient. POST requests require HMAC-SHA256 over the exact raw bytes using your Meta app secret. The adapter admits only the configured sender endpoint. No media is fetched or stored.
@@ -28,7 +39,7 @@ Follow [the live verification runbook](docs/verification.md). Only `/webhooks/wh
 
 ## Postman
 
-Import `postman/TuntasHQ.postman_collection.json` and `postman/local.postman_environment.json`. Set `username`, `password`, and `reporterPhone` locally. Run **Login**; its script saves the one-hour bearer token to the selected environment. Run **Create reporter**, which saves `reporterId`. Send a report through WhatsApp, then run **List tickets** to save `ticketId`. The collection includes reporter CRUD, ticket filtering/detail, ordinary actions, resolution, final corrections, and negative examples. `actionId` and `finalActionId` are saved by creation requests. Negative examples intentionally return 400/401/409. Do not run reporter deletion until the retention walkthrough. Never export an environment with live passwords or tokens.
+Import `postman/TuntasHQ.postman_collection.json` and `postman/local.postman_environment.json`. Set `username`, `password`, `reporterPhone`, `reporterUsername`, and `reporterPassword` locally. Run **Login**; its script saves the one-hour bearer token to the selected environment. Run **Create reporter**, which saves `reporterId`. Send a report through WhatsApp, then run **List tickets** to save `ticketId`. The collection includes reporter CRUD, ticket filtering/detail, ordinary actions, resolution, final corrections, and negative examples. `actionId` and `finalActionId` are saved by creation requests. Negative examples intentionally return 400/401/409. Do not run reporter deletion until the retention walkthrough. Never export an environment with live passwords or tokens.
 
 Responses use snake_case database field names; request bodies use the documented camelCase names. Status values are `open`, `in_progress`, `resolved`. Lists return `{ data, page, limit }`, with a maximum page size of 100. Phone input must include `+` and a country code; spaces, parentheses and hyphens are normalized. Department labels are independent reporter attributes. Errors use `{ error: { code, message } }` and may include invalid field paths.
 
@@ -72,4 +83,4 @@ Known rejected transient calls (429/5xx) receive up to five attempts with expone
 
 `accepted` means Meta returned a message ID, not that the phone received it. Delivery/read/failed callbacks update separate delivery fields. Transport timeouts and abandoned sending claims are `ambiguous` and are not blindly retried; inspect logs and `outgoing_messages`. After one minute, an abandoned dispatch is quarantined; a claim that had not reached dispatch is safely released for retry. Never reset ambiguous jobs without checking the phone/Meta evidence. A sent message cannot be recalled. Ticket acknowledgment failures never undo the saved ticket or generate a "not created" notice.
 
-Export/restore instructions are in [verification.md](docs/verification.md). A backup command alone is not verified restoration. Back up real local data before operational changes. There is no automatic ticket cleanup, dashboard, media processing, AI, ticket deletion, or reopening.
+Export/restore instructions are in [verification.md](docs/verification.md). A backup command alone is not verified restoration. Back up real local data before operational changes. There is no automatic ticket cleanup, admin dashboard, media processing, AI, ticket deletion, or reopening.

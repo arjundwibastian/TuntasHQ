@@ -95,7 +95,7 @@
             "url": "{{baseUrl}}/api/reporters",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"departmentName\": \"Akademik\",\n  \"phone\": \"{{reporterPhone}}\",\n  \"active\": true\n}",
+              "raw": "{\n  \"departmentName\": \"Akademik\",\n  \"phone\": \"{{reporterPhone}}\",\n  \"active\": true,\n  \"username\": \"{{reporterUsername}}\",\n  \"password\": \"{{reporterPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -300,6 +300,105 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Expected 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Provision existing reporter credentials",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{reporterUsername}}\",\n  \"password\": \"{{reporterPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Account updated without exposing credentials', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).not.to.have.property('password_hash'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change reporter password (revokes all portal sessions)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{replacementReporterPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Account updated without exposing credentials', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).not.to.have.property('password_hash'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change reporter username",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{replacementReporterUsername}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Account updated without exposing credentials', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).not.to.have.property('password_hash'); });"
                 ]
               }
             }

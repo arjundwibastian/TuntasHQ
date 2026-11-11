@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hashPassword, verifyPassword } from '../src/modules/auth/password.js';
 import { loadConfig, loadAdminSetup } from '../src/config/env.js';
-import { createReporterSchema, phoneSchema } from '../src/modules/reporters/schemas.js';
+import {
+  createReporterSchema,
+  updateReporterSchema,
+  phoneSchema,
+} from '../src/modules/reporters/schemas.js';
+import { portalTicketQuery } from '../src/modules/portal/schemas.js';
 import { actionSchema } from '../src/modules/tickets/schemas.js';
 import { createLogger } from '../src/shared/logger.js';
 
@@ -42,6 +47,42 @@ void test('normalizes international phones; rejects guessed local numbers and un
       .success,
     false,
   );
+});
+
+void test('reporter creation requires individual credentials; username normalization and password boundaries are explicit', () => {
+  const base = {
+    departmentName: 'Akademik',
+    phone: '+6281234567890',
+    username: ' Akademik.One ',
+    password: 'Synthetic-password',
+  };
+  assert.equal(createReporterSchema.parse(base).username, 'akademik.one');
+  assert.equal(createReporterSchema.parse(base).active, true);
+  for (const username of ['ab', 'with spaces', 'équipe', '_prefix', 'x'.repeat(65)])
+    assert.equal(createReporterSchema.safeParse({ ...base, username }).success, false);
+  for (const password of ['short', 'x'.repeat(1025), 'Synthetic\0password'])
+    assert.equal(createReporterSchema.safeParse({ ...base, password }).success, false);
+  const { password: _password, ...missing } = base;
+  void _password;
+  assert.equal(createReporterSchema.safeParse(missing).success, false);
+  assert.equal(
+    updateReporterSchema.safeParse({ password: 'New-synthetic-password' }).success,
+    true,
+  );
+  assert.equal(updateReporterSchema.safeParse({ password_hash: 'forbidden' }).success, false);
+});
+
+void test('portal query validates status, bounded pagination and text before SQL', () => {
+  assert.deepEqual(portalTicketQuery.parse({}), { page: 1, limit: 20 });
+  for (const input of [
+    { page: 0 },
+    { limit: 101 },
+    { status: 'closed' },
+    { q: 'x'.repeat(201) },
+    { department: 'a\0b' },
+    { reporterId: 'forbidden' },
+  ])
+    assert.equal(portalTicketQuery.safeParse(input).success, false);
 });
 
 void test('action validation trims, counts Unicode, rejects blank/oversized/NUL and ownership changes', () => {

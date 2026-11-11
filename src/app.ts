@@ -16,6 +16,8 @@ import { type MessageSender } from './modules/whatsapp/types.js';
 import { OutboxService } from './modules/whatsapp/outbox-service.js';
 import { whatsappRoutes } from './modules/whatsapp/routes.js';
 import { errorHandler } from './shared/http/error-handler.js';
+import { PortalService } from './modules/portal/service.js';
+import { portalRoutes } from './modules/portal/routes.js';
 
 export interface Application {
   app: Express;
@@ -24,6 +26,7 @@ export interface Application {
   tickets: TicketService;
   conversations: ConversationService;
   outbox: OutboxService;
+  portal: PortalService;
 }
 
 export async function createApplication(input: {
@@ -36,6 +39,7 @@ export async function createApplication(input: {
   const { pool, config, logger } = input;
   const clock = input.clock ?? databaseClock;
   const auth = await AuthService.create(pool);
+  const portal = await PortalService.create(pool);
   const reporters = new ReporterService(pool);
   const tickets = new TicketService(pool);
   const conversations = new ConversationService(pool, logger, clock);
@@ -57,6 +61,7 @@ export async function createApplication(input: {
   app.use('/webhooks/whatsapp', whatsappRoutes(config, conversations, outbox));
   app.use('/api', express.json({ limit: '32kb' }));
   app.use('/api/auth', authRoutes(auth));
+  app.use('/api/portal', portalRoutes(portal, config));
   app.use('/api', requireAdmin(auth));
   app.use('/api/reporters', reporterRoutes(reporters));
   app.use('/api/tickets', ticketRoutes(tickets));
@@ -64,5 +69,5 @@ export async function createApplication(input: {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found' } });
   });
   app.use(errorHandler(logger));
-  return { app, auth, reporters, tickets, conversations, outbox };
+  return { app, auth, reporters, tickets, conversations, outbox, portal };
 }

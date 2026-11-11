@@ -109,6 +109,8 @@ export class Fixture {
         departmentName: 'Akademik',
         phone: otherPhone,
         active: true,
+        username: `reporter.${otherPhone.slice(1)}`,
+        password: 'Synthetic-reporter-password',
       })
     ).id;
   }

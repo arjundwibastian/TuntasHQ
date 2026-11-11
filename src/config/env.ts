@@ -10,6 +10,14 @@ const runtimeEnv = databaseEnv.extend({
   HOST: z.string().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
+  PORTAL_ORIGIN: z
+    .string()
+    .url()
+    .refine(
+      (value) => new URL(value).origin === value,
+      'Use an exact origin without a trailing slash',
+    )
+    .default('http://localhost:5173'),
   META_APP_SECRET: z.string().min(16),
   META_VERIFY_TOKEN: z.string().min(16),
   META_PHONE_NUMBER_ID: z.string().regex(/^\d+$/),
@@ -35,7 +43,10 @@ function parseEnvironment<T>(
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  return parseEnvironment(runtimeEnv, env);
+  const config = parseEnvironment(runtimeEnv, env);
+  if (config.NODE_ENV === 'production' && !config.PORTAL_ORIGIN.startsWith('https://'))
+    throw new Error('Invalid configuration: PORTAL_ORIGIN must use HTTPS in production');
+  return config;
 }
 
 export function loadDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {

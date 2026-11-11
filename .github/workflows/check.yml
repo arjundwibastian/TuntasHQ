@@ -1,4 +1,4 @@
-name: Backend checks
+name: Backend and portal checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -24,3 +24,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm ci --prefix frontend
+      - run: npm run check --prefix frontend
+      - name: Browser fixture checks
+        shell: bash
+        run: |
+          npm run dev --prefix frontend > /tmp/tuntashq-vite.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID"' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://localhost:5173/ > /dev/null; then break; fi
+            sleep 1
+          done
+          npm run test:browser --prefix frontend

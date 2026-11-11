@@ -7,3 +7,5 @@ dist/
 *.dump
 *.log
 coverage/
+test-results/
+playwright-report/

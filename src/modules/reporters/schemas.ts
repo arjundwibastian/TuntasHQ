@@ -9,7 +9,23 @@ export const phoneSchema = z
   .pipe(
     z.string().regex(/^\+[1-9]\d{7,14}$/, 'Use an international phone number, e.g. +6281234567890'),
   );
-const fields = { departmentName: textSchema(200), phone: phoneSchema, active: z.boolean() };
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{2,63}$/);
+export const reporterPasswordSchema = z
+  .string()
+  .min(12)
+  .max(1024)
+  .refine((value) => !value.includes('\0'));
+const fields = {
+  departmentName: textSchema(200),
+  phone: phoneSchema,
+  active: z.boolean(),
+  username: usernameSchema,
+  password: reporterPasswordSchema,
+};
 export const createReporterSchema = z.strictObject({
   ...fields,
   active: fields.active.default(true),

@@ -570,7 +570,12 @@ void test('HTTP verifies challenge, HMAC and protected API behavior with synthet
         await call('/api/reporters', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ departmentName: 'IT', phone }),
+          body: JSON.stringify({
+            departmentName: 'IT',
+            phone,
+            username: 'test-reporter',
+            password: 'Synthetic-reporter-password',
+          }),
         })
       ).status,
       201,

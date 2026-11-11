@@ -2,6 +2,11 @@ node_modules
 dist
 .test-data
 package-lock.json
+frontend/node_modules
+frontend/dist
+frontend/package-lock.json
+frontend/test-results
+frontend/playwright-report
 TuntasHQ-PRD.md
 TuntasHQ-TECHNICAL-DESIGN.md
 docs/archive
