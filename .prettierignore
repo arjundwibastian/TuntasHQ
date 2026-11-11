@@ -1,0 +1,8 @@
+node_modules
+dist
+.test-data
+package-lock.json
+TuntasHQ-PRD.md
+TuntasHQ-TECHNICAL-DESIGN.md
+docs/archive
+*.dump
