@@ -4,22 +4,23 @@ This extension implements the owner's reporter-portal requirements over the orig
 
 ## Run locally
 
-Use Node 24 and PostgreSQL 17+. From the repository root:
+Use Go 1.26+, Node 24 and PostgreSQL 17+. The Go migration is still awaiting real PostgreSQL/browser acceptance; the original Node backend remains available for rollback. See [current migration status and cutover](go-migration-contract.md). From the repository root:
 
 ```powershell
 npm ci
 npm ci --prefix frontend
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+go mod download
 docker compose up -d postgres
 ```
 
 Edit `.env` locally: database URL, actual Meta **test sender** configuration, admin setup credentials, and `PORTAL_ORIGIN=http://localhost:5173`. Do not replace an existing `.env` or rerun admin setup to change a password.
 
 ```powershell
-npm run db:migrate
+go run ./cmd/migrate
 # First installation only; refuses to reset an existing admin:
-npm run admin:setup
-npm run dev
+go run ./cmd/adminsetup
+go run ./cmd/api
 ```
 
 In another terminal from the repository root:
@@ -39,7 +40,7 @@ Migration `002_reporter_portal.sql` adds nullable paired credentials to existing
 3. Deliver each individual's credentials privately through your normal administrative process. Credentials are not automatically messaged by the bot.
 4. New **Create reporter** requests require department, phone, username, and password. The active flag defaults to true.
 
-Username normalization is trim + lowercase, followed by ASCII validation: 3–64 characters, first character a letter or digit, remaining characters letters, digits, `.`, `_`, or `-`. `AKADEMIK` and `akademik` are the same username. PostgreSQL enforces normalized uniqueness. Department labels are independent and may be shared. Passwords are not trimmed: 12–1,024 characters, without NUL, hashed using the existing salted asynchronous scrypt implementation.
+Username normalization is trim + lowercase, followed by ASCII validation: 3-64 characters, first character a letter or digit, remaining characters letters, digits, `.`, `_`, or `-`. `AKADEMIK` and `akademik` are the same username. PostgreSQL enforces normalized uniqueness. Department labels are independent and may be shared. Passwords are not trimmed: 12-1,024 UTF-16 code units, without NUL. Go preserves Node's salted scrypt format and parameters, including using the hex salt as text bytes. Existing passwords need no reset.
 
 The protected `PATCH /api/reporters/:id` accepts `username` and/or `password` for provisioned accounts. Password and username changes revoke every portal session in the same transaction. Deactivation does likewise and preserves the existing draft-cancellation behavior. Reactivation does not restore deleted sessions. Password-only changes do not affect WhatsApp authorization or cancel a draft. Phone/department/credential updates preserve reporter IDs. Physical deletion cascades portal sessions while preserving submitted tickets/actions and historical department snapshots under the original rules.
 
@@ -70,12 +71,12 @@ Cookie mutations (login and logout) require both the exact configured Origin and
 Production uses one public **HTTPS origin**. Set `NODE_ENV=production` and `PORTAL_ORIGIN=https://your-portal.example` (no trailing slash). Build both applications:
 
 ```powershell
-npm run build
+go build -o bin/tuntashq.exe ./cmd/api
 npm run build --prefix frontend
-npm start
+./bin/tuntashq.exe
 ```
 
-Serve `frontend/dist` through your HTTPS reverse proxy/static server, route `/api/*` to the Node backend, and fall back to `index.html` for frontend `/login` and `/tickets/*` routes. Preserve the incoming Origin header; do not enable cross-origin browser credentials. Route `/webhooks/whatsapp` separately to the same backend if needed for Meta. Bind the backend/database privately. Do not serve the source `frontend/` folder or test fixture pages in production. For example, within an existing TLS-enabled nginx server block:
+After acceptance, serve `frontend/dist` through your HTTPS reverse proxy/static server, route `/api/*` to the Go backend, and fall back to `index.html` for frontend `/login` and `/tickets/*` routes. Preserve the incoming Origin header; do not enable cross-origin browser credentials. Route `/webhooks/whatsapp` separately to the same backend if needed for Meta. Bind the backend/database privately. Do not serve the source `frontend/` folder or test fixture pages in production. For example, within an existing TLS-enabled nginx server block:
 
 ```nginx
 root /absolute/deployment/frontend/dist;
@@ -90,7 +91,13 @@ TLS provisioning and public deployment are operator setup, not performed by this
 
 ```powershell
 npm run check
+npm run check:go
+npm run test:integration:go
+npm run test:password-parity
+npm run test:contracts
 npm run check --prefix frontend
+# Starts actual Go + PostgreSQL and Vite itself; ports 3000/5173 must be free:
+npm run test:browser:go
 # While the Vite dev server is running, with an installed Chrome/Edge/Chromium:
 npm run test:browser --prefix frontend
 ```
@@ -101,4 +108,4 @@ The frontend's 5 Node tests cover presentation semantics, safe text, Indonesian/
 
 Before accepting the extension, inspect real rendered login, desktop list/detail (1,440px), tablet (768px), and mobile cards/detail (375px), including keyboard focus, browser back/forward, long original content, and reduced motion. Also sign in against the actual database, then revoke access through the admin API while the browser remains open.
 
-Execution in the restricted task environment could not connect to local PostgreSQL (`connect EACCES 127.0.0.1:55432`); all 34 integration cases stopped in fixture setup. The in-app browser could not reach the Vite preview (`net::ERR_CONNECTION_TIMED_OUT`), and the headless browser runner produced no successful DOM result. These are incomplete checks, not passing integration or visual evidence. Real Meta inbound/caption/timestamp/end-to-end verification remains incomplete as described in the original [verification runbook](verification.md).
+Earlier portal execution could not connect to local PostgreSQL (`connect EACCES 127.0.0.1:55432`); all 34 Node integration cases stopped in fixture setup. The old mocked browser runner had no successful DOM result. During the Go migration, PostgreSQL access was also denied on ports 55439/55441. The new real browser runner therefore stopped during database fixture setup, before browser execution. No real browser-to-Go pass is claimed. It exercises login, refresh, shared list/detail, history navigation, filters, pagination, responsive layouts, logout, database expiry and admin revocation without mocking portal responses. Its isolated Go host has a test-only expiry control that is absent from `cmd/api`; its Meta transport is disabled. See [the current execution record](verification.md#go-migration-execution-record). Real Meta inbound/caption/timestamp/end-to-end verification remains incomplete.

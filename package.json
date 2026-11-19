@@ -18,7 +18,18 @@
     "format:check": "prettier --check .",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:integration": "node --env-file-if-exists=.env --import tsx --test --test-concurrency=1 tests/integration/*.test.ts",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:integration && npm run build"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:integration && npm run build",
+    "dev:go": "go run ./cmd/api",
+    "db:migrate:go": "go run ./cmd/migrate",
+    "admin:setup:go": "go run ./cmd/adminsetup",
+    "build:go": "go build ./cmd/... ./internal/...",
+    "test:go": "go test ./cmd/... ./internal/...",
+    "test:integration:go": "go test -tags integration -count=1 ./tests/integration",
+    "test:password-parity": "node --import tsx tests/fixtures/check-password-parity.mjs",
+    "test:contracts": "node --env-file-if-exists=.env tests/contracts/node-go.mjs",
+    "test:browser:go": "node --env-file-if-exists=.env tests/browser/go-runner.mjs",
+    "check:go": "node scripts/check-go.mjs",
+    "check:migration": "npm run check:go && npm run test:integration:go && npm run test:password-parity && npm run test:contracts && npm run check --prefix frontend && npm run test:browser:go"
   },
   "dependencies": {
     "express": "^5.3.0",

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Actual frontend → Go verification</title>
+  </head>
+  <body>
+    <h1>Actual frontend → Go verification (isolated PostgreSQL)</h1>
+    <div id="test-results" data-result="running">Running actual API/browser flows.</div>
+    <ol id="steps"></ol>
+    <iframe
+      id="portal"
+      title="Unchanged TuntasHQ portal"
+      width="1440"
+      height="1000"
+      src="/tickets"
+    ></iframe>
+    <script type="module" src="./go-browser.mjs"></script>
+  </body>
+</html>

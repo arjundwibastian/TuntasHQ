@@ -94,3 +94,48 @@ Local execution on 11 November 2026, using Node 24.16.0 and PostgreSQL 18.4:
 Standalone SQL checks validate database constraints, not multi-connection locking or the HTTP/application flow. Run `npm run check` from a session that permits local PostgreSQL connections before accepting the concurrency/rollback/restart behavior. A GitHub Actions workflow supplies PostgreSQL 17 for the same full check when this code is placed in a repository; that workflow has not been run here.
 
 After those local checks, complete the real gate above using Meta's test sender and your unchanged personal account. Record actual phone outcomes separately from simulated events. No real credentials, tokens, private payloads or account changes were made by this implementation.
+
+## Go migration execution record
+
+Execution on 19 November 2026 with Go 1.27.3, Node 24.16.0 and the installed PostgreSQL 18.4 tools. Read the [migration contract and cutover/rollback procedure](go-migration-contract.md) before switching an existing installation.
+
+**Status: partial.** The Go replacement is implemented alongside the original Node source. Frontend application sources, Vite proxy/configuration and lockfile are unchanged. Both original migration files and their checksums are unchanged. No live cutover, public deployment, account reset, real Meta exchange or Node runtime retirement was performed.
+
+| Check                                                       | Observed result                                                                                                                                                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run check:go` after final code review                  | Passed: gofmt, backend and tagged-integration vet, Go unit/HTTP tests (18 test functions with additional subcases), integration compilation, build and `go mod verify`                                                         |
+| Node-generated scrypt known answers in Go                   | Passed for synthetic original Node hashes, Unicode and exact salt-as-text derivation; invalid hashes/passwords rejected                                                                                                        |
+| `npm run test:password-parity`                              | Passed: original Node verifier authenticated a newly Go-generated synthetic password hash                                                                                                                                      |
+| Root formatting, ESLint, TypeScript, `npm test`, Node build | Passed; original 17 unit tests retained                                                                                                                                                                                        |
+| `npm run check --prefix frontend`                           | Passed: formatting, lint, type checking, 5 tests and production build. Existing npm `global-ignore-file` and React Router bundler directive warnings remain                                                                    |
+| Original SQL byte checksums                                 | Passed in Go tests for `001_initial.sql` and `002_reporter_portal.sql`; no SQL diff                                                                                                                                            |
+| `npm run test:integration:go`                               | Attempted; all 18 PostgreSQL test functions stopped during fixture setup with `*pgconn.ConnectError`. No transaction/locking behavior was established by this run                                                              |
+| Original Node PostgreSQL suite                              | Baseline attempt: all 34 cases stopped in fixture setup with `connect EACCES 127.0.0.1:55439`; retained unchanged                                                                                                              |
+| Native PostgreSQL diagnostic                                | Separate ignored test cluster started on 127.0.0.1:55441, but `psql SELECT 1` returned Windows permission-denied socket error 10013 while it was running. The test cluster was then stopped. No application database was reset |
+| `npm run test:contracts`                                    | Attempted; blocked creating its isolated comparison databases. Original Node vs Go actual HTTP/JSON/cookie parity has not passed                                                                                               |
+| `npm run test:browser:go`                                   | Attempted; Go fixture failed PostgreSQL setup before Chromium launch. No real browser-to-Go result or visual pass is claimed. Ignored diagnostic: `.test-data/go-browser/host.log`                                             |
+| `go test -race ./internal/...`                              | Attempted; installed Windows toolchain reported that race requires CGO. A compatible C compiler is absent; Linux CI includes unit and PostgreSQL race runs                                                                     |
+| Updated CI                                                  | Configured with Go, Node, PostgreSQL, retained Node regression checks, password/wire parity, real browser and race gates; not executed in this session                                                                         |
+| Real WhatsApp                                               | Owner's earlier outbound Meta test remains the only confirmed live result. Incoming delivery, live caption/timestamp semantics and real ten-minute expiry notice remain unverified                                             |
+
+The integration suite encodes real-PostgreSQL checks for old hashes/session digests, migration ledger compatibility, reporter provisioning/revocation/deletion, shared safe history and repeatable-read filtering, duplicate events, locked timeout decisions/restart, transactional rollback, pending Node-to-Go draft/outbox handover, retry recovery, concurrent resolution and final-action protection. Those tests compile; their behavior still needs execution on reachable PostgreSQL. Synthetic provider events do not prove Meta delivery.
+
+The new browser suite loads the existing React application in Chromium and uses the actual Go handlers and PostgreSQL through Vite. It does not mock portal responses. It covers invalid/valid login, refresh, list/detail, browser history, search, combined filters, pagination, tablet/mobile layouts, logout, expired sessions, credential revocation and deactivation/reactivation. Its fixture host disables Meta and owns one generated database schema; the test-only expiry endpoint is not compiled into `cmd/api`. The original mocked frontend browser tests remain useful separately and are not substituted for this acceptance requirement.
+
+To finish acceptance, run from a terminal/session that permits PostgreSQL and localhost browser connections. Configure a separate `TEST_DATABASE_URL` ending in `_test`; its local test role needs schema creation and, for wire comparisons, `CREATEDB`. Install Chrome/Edge/Chromium, set `CHROME_PATH` if necessary, and leave ports 3000/5173 free for the browser harness (3001/3002 for wire comparisons).
+
+```powershell
+npm run check:go
+npm run test:integration:go
+npm run test:password-parity
+npm run test:contracts
+npm run check --prefix frontend
+npm run test:browser:go
+# Retained Node regression suite, using the same disposable test database:
+npm run check
+# On a supported CGO/C compiler toolchain:
+go test -race ./internal/...
+go test -race -tags integration -count=1 ./tests/integration
+```
+
+Do not retire the Node rollback runtime or call the migration complete until these gates pass and a real browser-to-Go connection is recorded. Then follow the one-runtime cutover procedure and the real Meta verification runbook above, using the Meta test number without changing the personal WhatsApp account.

@@ -1,0 +1,2 @@
+# Applied migration checksums are over raw bytes. Never convert their line endings.
+src/db/migrations/*.sql -text

@@ -1,4 +1,4 @@
-name: Backend and portal checks
+name: Go migration and portal checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -22,18 +22,44 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
       - run: npm ci
-      - run: npm run check
+      - run: go mod download
+      - name: Retained Node regression checks
+        run: npm run check
+      - run: npm run check:go
+      - run: npm run test:password-parity
+      - run: npm run test:integration:go
+      - name: Go race detector with PostgreSQL
+        run: |
+          go test -race ./internal/...
+          go test -race -tags integration -count=1 ./tests/integration
+      - name: Original Node and Go wire contracts on separate databases
+        run: npm run test:contracts
       - run: npm ci --prefix frontend
       - run: npm run check --prefix frontend
       - name: Browser fixture checks
         shell: bash
         run: |
-          npm run dev --prefix frontend > /tmp/tuntashq-vite.log 2>&1 &
+          node frontend/node_modules/vite/bin/vite.js frontend --host localhost > /tmp/tuntashq-vite.log 2>&1 &
           VITE_PID=$!
-          trap 'kill "$VITE_PID"' EXIT
+          trap 'kill "$VITE_PID"; wait "$VITE_PID" || true' EXIT
           for attempt in {1..30}; do
             if curl --fail --silent http://localhost:5173/ > /dev/null; then break; fi
             sleep 1
           done
           npm run test:browser --prefix frontend
+      - name: Actual React to Go to PostgreSQL browser flows
+        run: npm run test:browser:go
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-verification
+          path: |
+            .test-data/go-browser/*.log
+            .test-data/go-browser/result.html
+            frontend/test-results/browser.html
+          if-no-files-found: ignore

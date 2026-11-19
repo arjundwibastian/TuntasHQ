@@ -16,5 +16,5 @@ export default tseslint.config(
     },
   },
   { files: ['tests/**/*.ts'], rules: { '@typescript-eslint/require-await': 'off' } },
-  { files: ['**/*.js'], extends: [tseslint.configs.disableTypeChecked] },
+  { files: ['**/*.js', '**/*.mjs'], extends: [tseslint.configs.disableTypeChecked] },
 );

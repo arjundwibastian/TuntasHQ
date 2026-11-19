@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "TuntasHQ release one",
-    "description": "Local admin walkthrough. Set secrets only in your local environment. Meta webhook fixtures are not evidence of real WhatsApp delivery. Run resolution only after recording ticketId; deletion examples mutate the selected reporter.",
+    "description": "Local admin walkthrough for Go (go run ./cmd/api) or the retained Node reference, one runtime at a time; baseUrl http://localhost:3000. See docs/go-migration-contract.md for acceptance/cutover. Set secrets only in your local environment. Admin bearer authentication is separate from reporter browser cookies. Meta webhook fixtures are not evidence of real WhatsApp delivery. Run resolution only after recording ticketId; deletion examples mutate the selected reporter.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
