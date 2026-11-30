@@ -1,5 +1,7 @@
 # Agent prompt: Go backend rewrite with frontend compatibility
 
+> Historical record. Superseded by the clean rebuild in PRD v0.26. See [the current API contract](api-contract.md) and [README](../README.md).
+
 Copy the prompt below into a coding agent opened in this repository.
 
 ```text

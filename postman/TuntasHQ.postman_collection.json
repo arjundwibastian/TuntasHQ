@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "TuntasHQ release one",
-    "description": "Local admin walkthrough for Go (go run ./cmd/api) or the retained Node reference, one runtime at a time; baseUrl http://localhost:3000. See docs/go-migration-contract.md for acceptance/cutover. Set secrets only in your local environment. Admin bearer authentication is separate from reporter browser cookies. Meta webhook fixtures are not evidence of real WhatsApp delivery. Run resolution only after recording ticketId; deletion examples mutate the selected reporter.",
+    "name": "TuntasHQ clean rebuild",
+    "description": "Admin bearer, reporter cookie and Meta verification. For local portal cookie tests set baseUrl to http://localhost:5173 (through Vite). Use only local or demo values. Pick a ticketId from a ticket list. Meta inbound delivery must be signed by Meta, or by the synthetic test fixture.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -9,807 +9,438 @@
     "bearer": [
       {
         "key": "token",
-        "value": "{{token}}",
+        "value": "{{adminToken}}",
         "type": "string"
       }
     ]
   },
   "item": [
     {
-      "name": "Authentication",
-      "item": [
-        {
-          "name": "Login",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/auth/login",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Login succeeded', function () { pm.response.to.have.status(200); });",
-                  "if (pm.response.code === 200) pm.environment.set('token', pm.response.json().token);"
-                ]
-              }
-            }
-          ]
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{backendUrl}}/healthz",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Admin login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "auth": {
+          "type": "noauth"
         },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
         {
-          "name": "Protected without token",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/reporters",
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 401', function () { pm.response.to.have.status(401); });"
-                ]
-              }
-            }
-          ]
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.environment.set(\"adminToken\", pm.response.json().data.token);"
+            ]
+          }
         }
       ]
     },
     {
-      "name": "Reporters",
-      "item": [
+      "name": "List reporters",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/reporters?page=1&limit=20"
+      }
+    },
+    {
+      "name": "Create reporter",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/reporters",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"department_name\": \"Akademik\",\n  \"phone\": \"{{reporterPhone}}\",\n  \"username\": \"{{reporterUsername}}\",\n  \"password\": \"{{reporterPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
         {
-          "name": "Create reporter",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"departmentName\": \"Akademik\",\n  \"phone\": \"{{reporterPhone}}\",\n  \"active\": true,\n  \"username\": \"{{reporterUsername}}\",\n  \"password\": \"{{reporterPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 201', function () { pm.response.to.have.status(201); });",
-                  "if (pm.response.code === 201) pm.environment.set('reporterId', pm.response.json().id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "List reporters",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/reporters?page=1&limit=20"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "View reporter",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Rename reporter",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"departmentName\": \"Akademik Baru\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Deactivate reporter",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"active\": false\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Reactivate reporter",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"active\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Change number (use another allowed phone)",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{replacementPhone}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete reporter (retention check last)",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 204', function () { pm.response.to.have.status(204); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Provision existing reporter credentials",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"{{reporterUsername}}\",\n  \"password\": \"{{reporterPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Account updated without exposing credentials', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).not.to.have.property('password_hash'); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Change reporter password (revokes all portal sessions)",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"password\": \"{{replacementReporterPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Account updated without exposing credentials', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).not.to.have.property('password_hash'); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Change reporter username",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"{{replacementReporterUsername}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Account updated without exposing credentials', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).not.to.have.property('password_hash'); });"
-                ]
-              }
-            }
-          ]
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.environment.set(\"reporterId\", pm.response.json().data.id);"
+            ]
+          }
         }
       ]
     },
     {
-      "name": "Tickets and actions",
-      "item": [
+      "name": "Reporter detail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/reporters/{{reporterId}}"
+      }
+    },
+    {
+      "name": "Update reporter department or phone",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"department_name\": \"Layanan Akademik\",\n  \"phone\": \"{{reporterPhone}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Provision existing reporter credentials",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{reporterUsername}}\",\n  \"password\": \"{{reporterPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Change reporter password",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"password\": \"{{reporterPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Deactivate reporter",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"active\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Reactivate reporter",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/reporters/{{reporterId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"active\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Delete reporter",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/api/reporters/{{reporterId}}"
+      }
+    },
+    {
+      "name": "List tickets",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/tickets?page=1&limit=20&status=open"
+      }
+    },
+    {
+      "name": "Ticket detail and chronological actions",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/tickets/{{ticketId}}"
+      }
+    },
+    {
+      "name": "Add ordinary action",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"details\": \"Restarted the print spooler and inspected the driver.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
         {
-          "name": "List tickets",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/tickets?page=1&limit=20"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });",
-                  "const data = pm.response.json().data; const open = data.find(t => t.status !== 'resolved'); if (open) pm.environment.set('ticketId', open.id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Filter open tickets",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/tickets?status=open&page=1&limit=20"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Ticket detail",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Add ordinary action",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \"Memeriksa koneksi printer dan kabel jaringan.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 201', function () { pm.response.to.have.status(201); });",
-                  "if (pm.response.code === 201) pm.environment.set('actionId', pm.response.json().id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Edit ordinary action",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions/{{actionId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \"Koreksi: koneksi jaringan printer diperiksa.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete ordinary action",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions/{{actionId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 204', function () { pm.response.to.have.status(204); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Resolve with NEW final action",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/resolve",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \"Koneksi printer diperbaiki. Halaman uji berhasil dicetak.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 201', function () { pm.response.to.have.status(201); });",
-                  "if (pm.response.code === 201) pm.environment.set('finalActionId', pm.response.json().id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Correct final details",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions/{{finalActionId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \"Koneksi printer diperbaiki. Dua halaman uji berhasil dicetak.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 200', function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.environment.set(\"actionId\", pm.response.json().data.id);"
+            ]
+          }
         }
       ]
     },
     {
-      "name": "Negative checks (after resolution)",
-      "item": [
+      "name": "Edit action",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions/{{actionId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"details\": \"Reinstalled the driver and confirmed two successful prints.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Delete ordinary action",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions/{{actionId}}"
+      }
+    },
+    {
+      "name": "Resolve ticket with new final action",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tickets/{{ticketId}}/resolve",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"details\": \"Replaced the USB cable, then printed a Windows test page.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
         {
-          "name": "Repeated resolution conflicts",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/resolve",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \"Must not create another final action.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 409', function () { pm.response.to.have.status(409); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "New action after resolution conflicts",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \"Must not be added.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 409', function () { pm.response.to.have.status(409); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete final action conflicts",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions/{{finalActionId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 409', function () { pm.response.to.have.status(409); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Retype final action rejected",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions/{{finalActionId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \"Keep role\",\n  \"kind\": \"ordinary\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 400', function () { pm.response.to.have.status(400); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Blank action rejected",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/actions",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"details\": \" \"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 400', function () { pm.response.to.have.status(400); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Edit original report unavailable",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/api/tickets/{{ticketId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"problem\": \"Must remain unchanged\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Expected 404', function () { pm.response.to.have.status(404); });"
-                ]
-              }
-            }
-          ]
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.environment.set(\"actionId\", pm.response.json().data.id);"
+            ]
+          }
         }
       ]
+    },
+    {
+      "name": "Reporter portal login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{portalOrigin}}"
+          },
+          {
+            "key": "X-TuntasHQ-Request",
+            "value": "1"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portal/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{reporterUsername}}\",\n  \"password\": \"{{reporterPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Reporter session",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portal/auth/me",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Shared ticket history",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portal/tickets?page=1&limit=20&q=&status=&department=",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Shared ticket detail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portal/tickets/{{ticketId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Reporter logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{portalOrigin}}"
+          },
+          {
+            "key": "X-TuntasHQ-Request",
+            "value": "1"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portal/auth/logout",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Meta verify challenge",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{backendUrl}}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token={{metaVerifyToken}}&hub.challenge=12345",
+        "auth": {
+          "type": "noauth"
+        }
+      }
     }
   ]
 }

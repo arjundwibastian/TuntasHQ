@@ -1,0 +1,2 @@
+CREATE DATABASE tuntashq_rebuild_test;
+CREATE DATABASE tuntashq_rebuild_browser_test;

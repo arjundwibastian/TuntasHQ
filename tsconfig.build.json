@@ -1,5 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "include": ["src/**/*.ts", "scripts/migrate.ts", "scripts/setup-admin.ts"],
-  "exclude": ["tests"]
-}

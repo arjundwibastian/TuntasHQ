@@ -1,0 +1,20 @@
+name: tuntashq-rebuild
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tuntashq
+      POSTGRES_PASSWORD: rebuild_local_only
+      POSTGRES_DB: tuntashq_rebuild_dev
+    ports:
+      - '127.0.0.1:55446:5432'
+    volumes:
+      - rebuild_postgres_data:/var/lib/postgresql/data
+      - ./ops/rebuild-databases.sql:/docker-entrypoint-initdb.d/01-test-databases.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tuntashq -d tuntashq_rebuild_dev']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  rebuild_postgres_data:

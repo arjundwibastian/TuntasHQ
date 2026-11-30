@@ -1,7 +1,11 @@
 # Go migration contract and checklist
 
+> Historical record. Superseded by the clean rebuild in PRD v0.26. See [the current API contract](api-contract.md) and [README](../README.md).
+
 Baseline checkout: `8af57ae95006cb4ad9cc1f78a1a220c81127fe49`.
 Pre-existing edits to PRD v0.25/design v0.2 and the untracked rewrite/archive documents are preserved.
+
+Folder reorganization on 21 November 2026: all backend code, manifests, environment configuration, SQL, tests and scripts now live under `backend/`. Commands below run there unless explicitly stated otherwise. `frontend/`, `postman/`, `docs/` and `compose.yaml` remain at the repository root. The Go API needs no Node dependencies; `backend/node_modules` supports the retained Node reference and migration tooling only.
 
 - [x] Read rewrite prompt, PRD, technical design, portal extension, README and verification; inspect existing implementation/consumers.
 - [x] Record contracts and baseline checks.
@@ -25,7 +29,7 @@ Pre-existing edits to PRD v0.25/design v0.2 and the untracked rewrite/archive do
 | Portal list    | `{data,total,departments,page,limit}`; empty lists `[]`; integer pagination page=1, limit=20, max 100; frontend requests 12; strict query keys q/status/department/page/limit; literal LIKE escaping; descending created_at/id; read-only repeatable-read snapshot including unfiltered historical departments |
 | Errors         | `{error:{code,message,fields?}}`; 400 validation, 401 authentication, 403 Origin, 404 missing, 409 integrity/lifecycle; login generic denial; empty logout 204                                                                                                                                                 |
 | Passwords      | `scrypt$32768$8$1$<32 hex salt>$<128 hex key>`; salt is the hex **text bytes**, key length 64; constant-time compare; existing hashes and active sessions survive cutover                                                                                                                                      |
-| Migrations     | Keep `src/db/migrations/*.sql` unchanged; `schema_migrations(name,checksum,applied_at)`, ordered files, advisory xact lock 74810321                                                                                                                                                                            |
+| Migrations     | Original files 001 and 002 in `backend/migrations` are byte-for-byte unchanged; additive delivery receipt migration 003; shared ordered ledger and advisory xact lock 74810321                                                                                                                                 |
 | Workers        | Same reporter→session lock order; database wall clock after lock; 600s provider-time inactivity anchor; unique incoming IDs; same transactional ticket/outbox and revision guards; independent expiry and sequential outgoing loops                                                                            |
 | Frontend       | Preserve frontend sources/config/lockfile; same-origin credentials/header; Vite 5173 proxies to Go 3000; default exact origin `http://localhost:5173`                                                                                                                                                          |
 
@@ -40,25 +44,25 @@ Baseline on 19 November 2026: Node 24.16.0; Go 1.27.3. Backend format/lint/typec
 
 The replacement covers admin setup/authentication, reporter administration, portal cookies and safe history queries, ticket/actions, persistent conversations, signed webhook admission, Meta transport, transactional outbox/recovery and independent worker loops. `internal/app` composes dependencies; `cmd/api` owns listening and shutdown. The `outbox` package separates persistence/dispatch from the provider adapter and conversation applicability rules, avoiding import cycles. HTTP/provider types stay outside application services. Transactions explicitly pass one `pgx.Tx`; external sends occur after commit.
 
-No frontend application source/configuration/lockfile changes were necessary. New files under `frontend/tests` drive the existing application. No SQL migration was added or changed. `.gitattributes` prevents checkout newline conversion of checksum-protected SQL. The existing Postman requests and Node reference coverage are retained.
+No frontend application source/configuration/lockfile changes were necessary. Files under `frontend/tests` drive the existing application. Migration 003 buffers early delivery callbacks and serializes reconciliation for a provider message ID. Both updated runtimes share this migration. `.gitattributes` prevents checkout newline conversion of checksum-protected SQL. The existing Postman requests and Node reference coverage are retained.
 
 **Partial: do not cut over yet.** Go checks and both password compatibility directions passed during implementation. Real database tests compile but failed fixture setup due denied localhost connections. Node/Go HTTP comparison and the actual browser runner were attempted and failed PostgreSQL fixture setup. A native PostgreSQL 18.4 test cluster was initialized separately under ignored `.test-data/go-postgres`, connection returned Windows socket error 10013, and that cluster was stopped. Docker Desktop's pipe was absent. Race detection was attempted; the installed Windows toolchain lacks enabled CGO/a C compiler. No actual browser-to-Go, locking/data parity or live Meta success is asserted. See [verification record](verification.md#go-migration-execution-record).
 
 ## Commands
 
-Run from the repository root with Go 1.26+, Node 24, installed Chromium and reachable PostgreSQL. Go loads `.env` itself; existing OS environment values win. Never overwrite a configured `.env`.
+Run from `backend/` with Go 1.26+, Node 24, installed Chromium and reachable PostgreSQL. Go loads `backend/.env` itself; existing OS environment values win. Never overwrite a configured `.env`. Start the shared database with `docker compose up -d postgres` from the repository root; its Compose project and volume setup are unchanged.
 
 ```powershell
 go mod download
 npm ci
-npm ci --prefix frontend
+npm ci --prefix ../frontend
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 # Edit .env locally with database, Meta TEST sender, Origin and setup values.
 go run ./cmd/migrate
 # Fresh installation only:
 go run ./cmd/adminsetup
 go run ./cmd/api
-# In a second terminal:
+# In a second terminal from the repository root:
 npm run dev --prefix frontend
 ```
 
@@ -71,7 +75,8 @@ npm run check:go
 npm run test:integration:go
 npm run test:password-parity
 npm run test:contracts
-npm run check --prefix frontend
+npm run test:cutover
+npm run check --prefix ../frontend
 npm run test:browser:go
 # Existing Node regression suite:
 npm run check
@@ -80,7 +85,7 @@ go test -race ./internal/...
 go test -race -tags integration -count=1 ./tests/integration
 ```
 
-`check:go` includes formatting, vet, unit/HTTP tests, integration **compilation**, build and module verification. It deliberately does not report compilation as a PostgreSQL pass. `check:migration` combines the new acceptance commands and stops on failure. Each Go integration test owns a generated schema. The wire comparison creates two generated databases with the same fixtures under separate runtimes; its test role needs `CREATEDB`. It compares statuses, JSON keys/types/nulls, timestamp format and cookie attributes, normalizing independently generated IDs/timestamp values. Both runtimes' workers/Meta dispatch are disabled in those fixtures. The browser suite starts Vite and an isolated Go fixture with real HTTP handlers and PostgreSQL, no portal-response interception; ports 3000/5173 must be free. Set `CHROME_PATH` if Chromium is not discovered. Ignored browser artifacts are under `.test-data/go-browser`.
+`check:go` includes formatting, vet, unit/HTTP tests, integration **compilation**, build and module verification. It deliberately does not report compilation as a PostgreSQL pass. `check:migration` combines the new acceptance commands and stops on failure. Each Go integration test owns a generated schema. The wire comparison creates two generated databases with the same fixtures under separate runtimes; its test role needs `CREATEDB`. It compares statuses, JSON keys/types/nulls, timestamp format and cookie attributes, normalizing independently generated IDs/timestamp values. Both runtimes' workers/Meta dispatch are disabled in those fixtures. The browser suite starts Vite and an isolated Go fixture with real HTTP handlers and PostgreSQL, no portal-response interception; ports 3000/5173 must be free. Set `CHROME_PATH` if Chromium is not discovered. Ignored browser artifacts are under `backend/.test-data/go-browser`.
 
 ## Postman
 
@@ -93,6 +98,6 @@ Import `postman/TuntasHQ.postman_collection.json` and `postman/local.postman_env
 3. Stop Node gracefully and wait for its HTTP server and worker to exit. Keep the public webhook briefly paused/retrying during the transition. Never start Go's worker until the Node process is fully stopped. Do not run two workers on the live outbox.
 4. Run `go run ./cmd/migrate` against the same database/configuration to validate migration checksums. Do not run admin setup. Start exactly one `go run ./cmd/api` (or the built binary) and verify health, existing admin/reporter sessions, ticket history and restored drafts. Startup expiration/recovery reads the existing database state. Safe abandoned `claimed` jobs are released after a minute; `sending` jobs become ambiguous and must not be blindly retried.
 5. Resume webhook traffic. Confirm a test report, deduplication, acknowledgment and actual idle timeout using Meta's test sender while leaving the personal WhatsApp account unchanged. Keep private data/secrets out of evidence. Already submitted tickets must not be recreated.
-6. To roll back: pause ingress, stop Go gracefully and wait for its worker to exit, then start the retained Node artifact against the same unchanged schema and environment. Do not restore an old backup over new tickets or clear sessions/outbox. Inspect ambiguous sends before manual intervention. Recheck health, sessions, retained tickets and pending work; resume ingress only with one active runtime.
+6. To roll back: pause ingress, stop Go gracefully and wait for its worker to exit, then start the retained Node artifact against the same database and environment. Keep additive migration 003 in place. Use the updated Node artifact to continue delivery receipt reconciliation. Do not restore an old backup over new tickets or clear sessions/outbox. Inspect ambiguous sends before manual intervention. Recheck health, sessions, retained tickets and pending work; resume ingress only with one active runtime.
 
 After all gates and cutover acceptance, retire obsolete Node backend source/dependencies in a separate reviewed change, retaining frontend tooling, unchanged SQL, useful parity fixtures and the rollback artifact. Runtime retirement and a live cutover have not been performed by this migration attempt.

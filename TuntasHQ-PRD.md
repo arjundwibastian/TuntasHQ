@@ -1,20 +1,19 @@
 # TuntasHQ — Product Requirements Document
 
-Version: 0.25 — Go backend migration amendment\
-Date: 19 November 2026\
-Status: Approved v0.24 baseline, amended by the owner's Go migration and frontend-preservation request on 19 November 2026\
-Product owner: Arjun Dwi Bastian  
-Release: Personal demo, WhatsApp intake, protected Postman API, and existing reporter-portal compatibility
+- Version 0.26, clean rebuild
+- Date 21 November 2026
+- Status approved product baseline, amended for a clean rebuild
+- Product owner Arjun Dwi Bastian
+
+Release: Personal demo, WhatsApp intake, protected Postman API, and reporter portal
 
 ## 1. Document status
 
-The product owner approved the v0.24 baseline on 11 November 2026 and requested a Go backend rewrite with the existing frontend kept connected on 19 November 2026. This amendment replaces the backend language/runtime choice and incorporates preservation of the reporter portal already present in the checkout. Source inspection confirms a Node.js/TypeScript backend and a React/Vite frontend exist; it does not establish successful runtime or live Meta verification.
+The owner authorized replacing both application implementations on 21 November 2026. That request controls rebuild scope. This PRD controls behavior, [the Go starter](go-service-starter.md) controls architecture and HTTP conventions, and [the technical design](TuntasHQ-TECHNICAL-DESIGN.md) supplies compatible details. The historical [v0.23](docs/archive/TuntasHQ-PRD-v0.23.md) and [v0.24](docs/archive/TuntasHQ-PRD-v0.24.md) are retained. The [reporter-portal extension](docs/reporter-portal.md) defines access and account provisioning, and [API contracts](docs/api-contract.md) define the rebuilt envelopes.
 
 - **Owner decision:** behavior explicitly chosen in the discussion.
-- **Selected default:** a practical choice made under the owner's instruction to resolve the remaining gaps. It can be edited without reopening settled decisions.
+- **Selected default:** a practical choice made under the owner's instruction to resolve the remaining gaps.
 - **Future:** excluded from release one.
-
-Earlier decisions are preserved in [the v0.23 archive](docs/archive/TuntasHQ-PRD-v0.23.md) and [the approved v0.24 baseline](docs/archive/TuntasHQ-PRD-v0.24.md). Authentication mechanics, database relationships, locking, recovery, and migration constraints are specified in [the technical design](TuntasHQ-TECHNICAL-DESIGN.md). Preserve the implemented [reporter-portal extension](docs/reporter-portal.md); its current routes, schemas, and tests define compatibility details that the older backend-only scope did not cover.
 
 ## 2. Problem and product goal
 
@@ -22,21 +21,21 @@ University staff sometimes send IT problems directly to technicians through What
 
 TuntasHQ records supported WhatsApp reports without manual re-entry. The reporting conversation collects exactly two answers: the problem and its location. The admin operates the resulting tickets through authenticated API requests in Postman.
 
-Release one is a personal demo. The existing read-only reporter portal remains supported during the Go migration. Institutional rollout, staff adoption, production support commitments, and formal document generation are future work.
+Release one is a personal demo. The read-only reporter portal is part of release one. Institutional rollout, staff adoption, production support commitments, and formal document generation are future work.
 
 ## 3. Users and fixed constraints
 
 | Actor | Purpose | Release-one access |
 | --- | --- | --- |
 | Registered reporter | Submit an IT problem | Personal WhatsApp account |
-| Provisioned active reporter | Read shared ticket history across all departments | Existing React/Vite portal and cookie-authenticated API |
+| Provisioned active reporter | Read shared ticket history across all departments | React/TypeScript/Vite portal and cookie-authenticated API |
 | Single admin (the project owner) | Manage reporter records, tickets, and actions | Login and protected Postman API |
 | Unknown or inactive sender | No authorized reporting access | No bot reply, reporting draft, or ticket |
 
 **Owner decisions**
 
-- Backend: Go (Golang), replacing the existing Node.js/TypeScript backend. Keep React/TypeScript/Vite for the frontend.
-- Preserve the existing frontend's functionality and API contracts through the rewrite; this is not a frontend redesign.
+- Backend: one Go application backed by PostgreSQL. Frontend: React/TypeScript/Vite.
+- Replace both application implementations and keep the portal behavior required here.
 - One pre-created admin account; no public admin signup.
 - Reporter user records have stable user IDs and editable phone numbers.
 - Reporter names are department names, not personal names.
@@ -64,13 +63,13 @@ Release one is a personal demo. The existing read-only reporter portal remains s
 | Conversation | Persistent draft; one active draft per reporter; `/cancel`; repeated-command handling; 10-minute inactivity deadline; automatic cancellation notice |
 | Content | Text and image-caption text; no media download or analysis |
 | Admin | Login/token, reporter CRUD, ticket list/detail, action create/read/update/delete within the rules below, ticket resolution |
-| Existing reporter portal | Preserve login/logout/session checks, shared ticket list/detail, search, filters, pagination, and read-only field restrictions through the Go API |
+| Reporter portal | Login, logout, session restoration, shared ticket list and detail, search, filters, pagination, and safe read-only response fields |
 | Reliability | Duplicate incoming-message protection, durable state, atomic ticket/status changes, recoverable outgoing work |
 | Demo evidence | Real WhatsApp conversation, persisted ticket, authenticated Postman walkthrough, negative and recovery checks |
 
 ### Excluded
 
-- New frontend features/redesign, public registration, multiple admins, multi-institution support, and group chats. Preserving the existing reporter portal is included.
+- Public registration, multiple admins, multi-institution support, and group chats.
 - Media storage, OCR, transcription, AI troubleshooting, and attachments.
 - `/back`, editing submitted problem/location fields, reopening tickets, ticket deletion, and automated assignment/escalation.
 - Reporter status lookup, completion/progress notifications, and other proactive messaging beyond the specified draft-cancellation notice.
@@ -86,9 +85,9 @@ The owner can demonstrate all of the following:
 4. Add multiple work entries and resolve a ticket with a required new final action; demonstrate both allowed forward status paths.
 5. Demonstrate denied API access without a valid token, ignored unregistered messages, timeout/cancellation behavior, duplicate protection, and retained tickets after reporter deletion.
 
-A second SIM, a new website, institutional users, or production onboarding is not required for this demo. The existing frontend must continue to work against the Go backend. Mock-only results do not prove either the real WhatsApp integration or the frontend-to-Go connection.
+The reporter portal must work against the Go backend and PostgreSQL. Live Meta delivery and real browser access each require their own evidence.
 
-For the Go migration, also demonstrate: existing admin/reporter passwords still work; database migrations recognize previously applied files; records and sessions remain usable subject to normal expiry/revocation; and the actual React portal can log in, load/refresh ticket list/detail, search/filter/page, log out, and handle expired/revoked sessions against Go without mocked API responses.
+Demonstrate account setup, idempotent migrations, and browser login, session restoration, shared list and detail, search, filters, pagination, logout, and expiry or revocation against the new application and isolated database.
 
 ## 5. Reporting journey
 
@@ -209,7 +208,7 @@ The authenticated admin can create, list/view, update, deactivate/reactivate, an
 
 Registration requires a nonempty department name and valid normalized phone number. Reject duplicate existing numbers. Multiple distinct reporter records can have the same department label; they never share a draft merely because the labels match.
 
-Preserve the existing portal extension's reporter credential provisioning and update behavior, including normalized unique usernames, password validation, session revocation, and unprovisioned legacy reporters. Read the actual reporter schemas and extension document before porting these operations; the original two-field registration description is not the complete current API contract.
+New reporters require a username and password. Support deliberate provisioning of any preexisting unprovisioned row and revoke sessions on credential changes or deactivation. The reporter-portal extension defines username and password validation.
 
 A phone-number change keeps the user ID and ticket associations, cancels the active draft, and suppresses its pending outgoing work. The new number starts fresh. The old number loses authorization unless separately registered to a different reporter.
 
@@ -255,7 +254,7 @@ Reject a second or concurrent resolution attempt once the first succeeds. It mus
 
 ## 10. Admin access and API behavior
 
-One admin logs in with configured credentials and receives a bearer token. All administrative reporter, ticket, and action endpoints require a valid unexpired admin token. Login, the verified WhatsApp webhook, and the existing reporter portal use their own access rules; portal endpoints use reporter cookies rather than the admin token.
+One admin logs in with configured credentials and receives a bearer token. All administrative reporter, ticket, and action endpoints require a valid unexpired admin token. Login, the verified WhatsApp webhook, and the reporter portal use their own access rules; portal endpoints use reporter cookies rather than the admin token.
 
 Selected product defaults:
 
@@ -269,14 +268,11 @@ Selected product defaults:
 
 API paths, token storage, password hashing, and transaction implementation belong in the technical design.
 
-### Existing frontend compatibility (migration requirement)
+### Reporter portal contract
 
-- Preserve `/api/portal/auth/login`, `/auth/me`, `/auth/logout`, `/tickets`, and `/tickets/:id` under the `/api/portal` prefix, with their existing methods, request/response shapes, HTTP status codes, and authorization rules.
-- Preserve the `tuntashq_reporter` HttpOnly cookie, one-hour session, `/api/portal` path, SameSite Strict behavior, production Secure flag, and exact-origin plus `X-TuntasHQ-Request: 1` checks for login/logout.
-- Preserve cookie-based frontend sessions separately from bearer-token admin sessions. Do not move reporter tokens to browser storage or JSON responses.
-- Keep shared read-only ticket visibility across departments and the current safe response-field allowlist. Do not silently restrict history to the logged-in reporter or expose administrative/internal fields.
-- Keep the Vite same-origin `/api` proxy working against `127.0.0.1:3000`, with `PORTAL_ORIGIN=http://localhost:5173` by default. Preserve JSON field casing, status strings, UTC timestamp serialization, nullability, pagination/search/filter behavior, and 204 logout behavior.
-- Prefer preserving frontend source unchanged. Any unavoidable frontend/config adjustment must be minimal, explained, and verified against the Go API. Node remains needed for frontend tooling.
+- Keep login, session restoration, logout, shared read-only ticket history and detail under /api/portal. Use the starter resource and list envelopes as shown in the API contract.
+- Keep the one-hour HttpOnly reporter cookie, exact-origin and custom-header checks, and separate admin bearer authentication.
+- Use same-origin requests through Vite locally and an HTTPS reverse proxy for production. Ticket responses use an explicit safe-field allowlist, and list filters, search, and pagination apply across all departments.
 
 ## 11. Data and reliability requirements
 
@@ -290,11 +286,11 @@ API paths, token storage, password hashing, and transaction implementation belon
 | Incoming event | Provider message ID, authorized reporter/session binding where applicable, provider time, backend time, outcome |
 | Outgoing work | Recipient binding, message purpose, session/ticket association, applicability guard, attempts and delivery/failure state |
 | Admin session | Hashed bearer-token record, admin ID, expiration |
-| Reporter portal session | Existing hashed opaque-token/session record, reporter association, expiration and revocation behavior |
+| Reporter portal session | Hashed opaque token, reporter association, expiration and revocation behavior |
 
 Select PostgreSQL constraints and transactions to enforce one active draft per reporter, one ticket per submitted draft, unique incoming IDs, and one final action per resolved ticket. A separate status-history table is deferred; ticket timestamps and action records meet the demo requirement.
 
-Retain the existing database, SQL migration filenames/checksums/ledger, IDs, relationships, credential encodings, token digests, session data, and pending outbox records during language migration. Do not reset data, rewrite applied migration files, or require password resets to make the rewrite work. Use additive compatible migrations only if necessary and document rollback/cutover. Never run both backends' workers against the same live queue during cutover.
+Use a separately named database for this rebuild and retain the former databases, volumes, and recovery archive. Existing SQL migration files and password/token formats remain compatible. An import or cutover of existing data is outside this rebuild.
 
 Validate webhook authenticity. Do not store media, credentials in logs, or unknown senders' report content. Use operational identifiers and error summaries for troubleshooting.
 
@@ -364,12 +360,12 @@ Run targeted automated checks for state/data integrity and a real WhatsApp/Postm
 | A35 | Provider read/delivery callback | Delivery tracking only; no report input or timeout refresh |
 | A36 | Restore demo database export | Saved reporter/ticket/action records recover; record what was restored |
 | A37 | Problem split into multiple messages | Observe actual result and document known limitation without claiming automatic understanding |
-| A38 | Existing admin/reporter password and unexpired sessions are used after Go cutover | Existing hash/token formats authenticate correctly without reseeding users or resetting credentials |
-| A39 | Existing database is migrated/started by Go | Applied SQL filenames/checksums are recognized; records, references, sessions, drafts, and outbox data remain intact |
+| A38 | Provision admin and reporter accounts | Normalized username, salted scrypt credential and hashed token behavior are verified |
+| A39 | Apply migrations to the isolated database twice | Ledger recognizes applied checksums and preserves already written records |
 | A40 | Real React portal connects to Go | Login, session restoration, list/detail, search/filter/pagination, logout, and expiry/revocation handling work without mocked API responses |
 | A41 | Cookie/origin protection and admin-versus-reporter separation are checked | Preserve existing allow/deny behavior and response-field restrictions |
-| A42 | Legacy/new backend responses are compared on equivalent disposable fixtures | Preserve HTTP contracts, status codes, JSON types/keys/nulls/timestamps, and cookie behavior |
-| A43 | Go worker replaces the Node worker | One active worker runtime per queue; pending work recovers without lost state, duplicate ticket creation, or stale draft revival |
+| A42 | Rebuilt API response verification | Starter envelopes, status codes, allowed keys, nullability, and cookies match the published contract |
+| A43 | Restart the Go worker | Pending jobs recover without duplicate ticket creation or stale draft revival |
 
 ## 14. Delivery sequence
 
@@ -381,13 +377,13 @@ Run targeted automated checks for state/data integrity and a real WhatsApp/Postm
 | 4. Reliability | Cancellation, latest-message deadline, race/duplicate/restart/failure checks pass |
 | 5. Ticket handling and demo | Multiple actions, protected edits/deletes, both resolution paths, retained history, and complete Postman collection |
 
-Migration sequence: inventory and capture current contracts; implement Go alongside the existing source using an isolated test database; prove data/auth/API parity; connect the existing frontend to Go and verify real flows; then switch runtime commands, workers, CI, and documentation. Retire Node backend code only after parity evidence is available. Keep Node-based frontend tooling.
+Rebuild sequence: verify a local source backup, replace both application implementations, use a separately named PostgreSQL database, then verify Go, the React portal, and the provider connection.
 
 No dates are promised. Finish each observable milestone before adding future features. A real integration blocker must be recorded rather than hidden behind mocked checks.
 
 ## 15. Future phases and remaining evidence
 
-Future admin dashboard: present administrative API workflows visually, plus separately scoped manual ticket creation and administration. The existing reporter portal is preserved now, not deferred.
+Future admin dashboard: present administrative API workflows visually, plus separately scoped manual ticket creation and administration. The reporter portal is included in this release.
 
 Future reporting/documents: define specific report types, recommendation-letter templates, approval authority, and required inputs before implementation.
 
@@ -400,10 +396,10 @@ Remaining uncertainty is implementation evidence, not another feature interview:
 - Real caption/unsupported-message handling matches the adapter.
 - Race, atomicity, duplicate, and recovery checks demonstrate the specified behavior.
 - The owner reviews the selected defaults and edits any that do not match the intended demo.
-- Go runtime parity and actual frontend-to-Go behavior are demonstrated; these documentation changes alone do not establish rewrite completion.
+- End-to-end portal and Meta verification results are tracked in the verification record.
 
 ## 16. Revision note
 
 Version 0.24 consolidates the v0.23 interview draft, applies the latest user-message-based timeout rule, chooses a deterministic timeout race policy, closes action-validation/resolution gaps, and separates technical design from release-one product behavior. Earlier confirmed decisions remain in force except the explicitly superseded “unsupported/repeated messages do not extend expiry” rule.
 
-Version 0.25 (19 November 2026) replaces the backend plan with Go and requires preservation of the existing React/Vite reporter portal, HTTP/auth contracts, database/migration history, and operational behavior. It authorizes the migration specification, not a claim that source code has already been rewritten.
+Version 0.26 (21 November 2026) supersedes the application preservation and migration plan in v0.25. It authorizes a clean rebuild of both applications, a verified local recovery archive, and an isolated development and test database. Reporter reporting, administration, ticket lifecycle, and portal behavior remain part of release one.

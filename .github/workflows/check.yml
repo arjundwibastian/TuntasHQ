@@ -1,9 +1,10 @@
-name: Go migration and portal checks
+name: TuntasHQ rebuild checks
 on: [push, pull_request]
 permissions:
   contents: read
+
 jobs:
-  check:
+  verify:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -11,55 +12,73 @@ jobs:
         env:
           POSTGRES_USER: tuntashq
           POSTGRES_PASSWORD: ci_only
-          POSTGRES_DB: tuntashq_test
+          POSTGRES_DB: tuntashq_rebuild_test
         ports: ['5432:5432']
-        options: --health-cmd='pg_isready -U tuntashq -d tuntashq_test' --health-interval=3s --health-timeout=3s --health-retries=20
+        options: >-
+          --health-cmd "pg_isready -U tuntashq -d tuntashq_rebuild_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
     env:
-      TEST_DATABASE_URL: postgres://tuntashq:ci_only@127.0.0.1:5432/tuntashq_test
+      TEST_DATABASE_URL: postgres://tuntashq:ci_only@127.0.0.1:5432/tuntashq_rebuild_test
+      REQUIRE_POSTGRES_TESTS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
-          cache: true
-      - run: npm ci
-      - run: go mod download
-      - name: Retained Node regression checks
-        run: npm run check
-      - run: npm run check:go
-      - run: npm run test:password-parity
-      - run: npm run test:integration:go
-      - name: Go race detector with PostgreSQL
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Go formatting, vet, tests, build and race checks
+        working-directory: backend
         run: |
-          go test -race ./internal/...
-          go test -race -tags integration -count=1 ./tests/integration
-      - name: Original Node and Go wire contracts on separate databases
-        run: npm run test:contracts
+          test -z "$(gofmt -l cmd internal migrations)"
+          go vet ./...
+          go test -count=1 ./...
+          go build ./...
+          go test -race -count=1 ./...
+
       - run: npm ci --prefix frontend
       - run: npm run check --prefix frontend
-      - name: Browser fixture checks
-        shell: bash
+
+      - uses: browser-actions/setup-chrome@v2
+        id: chrome
+      - name: Real Chromium to Vite to Go to PostgreSQL
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          CHROME_NO_SANDBOX: '1'
+          DATABASE_URL: postgres://tuntashq:ci_only@127.0.0.1:5432/tuntashq_rebuild_browser_test
+          TUNTASHQ_BROWSER_DATABASE_URL: postgres://tuntashq:ci_only@127.0.0.1:5432/tuntashq_rebuild_browser_test
+          ADMIN_USERNAME: admin
+          ADMIN_PASSWORD: ci-browser-local-password
+          TUNTASHQ_BROWSER_ADMIN_PASSWORD: ci-browser-local-password
         run: |
-          node frontend/node_modules/vite/bin/vite.js frontend --host localhost > /tmp/tuntashq-vite.log 2>&1 &
-          VITE_PID=$!
-          trap 'kill "$VITE_PID"; wait "$VITE_PID" || true' EXIT
-          for attempt in {1..30}; do
-            if curl --fail --silent http://localhost:5173/ > /dev/null; then break; fi
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE tuntashq_rebuild_browser_test'
+          (
+            cd backend
+            go run ./cmd/migrate
+            go run ./cmd/adminsetup
+            go build -o /tmp/tuntashq-rebuild-server ./cmd/server
+          )
+          mkdir -p frontend/test-results
+          /tmp/tuntashq-rebuild-server > frontend/test-results/go.log 2>&1 &
+          go_pid=$!
+          (cd frontend && exec node node_modules/vite/bin/vite.js --host localhost) > frontend/test-results/vite.log 2>&1 &
+          vite_pid=$!
+          trap 'kill "$go_pid" "$vite_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl -fsS http://127.0.0.1:3000/healthz && curl -fsS http://localhost:5173/ > /dev/null; then break; fi
             sleep 1
           done
-          npm run test:browser --prefix frontend
-      - name: Actual React to Go to PostgreSQL browser flows
-        run: npm run test:browser:go
+          curl -fsS http://127.0.0.1:3000/healthz
+          npm run test:browser --prefix frontend | tee frontend/test-results/browser.log
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-verification
-          path: |
-            .test-data/go-browser/*.log
-            .test-data/go-browser/result.html
-            frontend/test-results/browser.html
+          path: frontend/test-results/*.log
           if-no-files-found: ignore
