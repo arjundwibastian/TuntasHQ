@@ -9,6 +9,7 @@ import (
 )
 
 const PageLimit = 100
+const reportFieldLimit = 2000
 
 type Page struct{ Number, Limit int }
 

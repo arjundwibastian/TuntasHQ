@@ -73,6 +73,8 @@ func run(logger *slog.Logger) error {
 	if meta.Enabled() {
 		outbox := usecase.NewOutbox(repo, meta)
 		workers.Go(func() { worker.Deliveries(services, outbox, logger) })
+	} else if cfg.MetaWarning != "" {
+		logger.Warn("Meta integration is disabled", "reason", cfg.MetaWarning)
 	} else {
 		logger.Info("Meta integration is disabled")
 	}

@@ -49,6 +49,15 @@ func (s *Store) PrepareDispatch(ctx context.Context, job domain.Dispatch, allow 
 				}
 			}
 		}
+		if job.Purpose == "acknowledgment" {
+			var liveTicket bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM tickets WHERE session_id=$1 AND deleted_at IS NULL)", job.SessionID).Scan(&liveTicket); err != nil {
+				return err
+			}
+			if !liveTicket {
+				state = usecase.DispatchState{}
+			}
+		}
 		if !allow(state) {
 			_, err := tx.Exec(ctx, `UPDATE outgoing_messages SET state='cancelled',last_error='stale',updated_at=clock_timestamp()
     WHERE id=$1 AND claim_id=$2 AND state='claimed'`, job.ID, job.Claim)

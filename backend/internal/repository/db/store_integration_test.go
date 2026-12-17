@@ -151,6 +151,80 @@ func (f *fixture) report(id string, r domain.Reporter, problem string) domain.Ti
 	}
 	return ticket
 }
+func TestPostgresWebAndWhatsAppIntakeAndAdminManagement(t *testing.T) {
+	f := newFixture(t)
+	web, err := f.reporters.Create(f.ctx, usecase.ReporterInput{Actor: f.admin, Change: usecase.ReporterChange{
+		Department: ptr("Perpustakaan"), Username: ptr("web-only"), Password: ptr("web-reporter-test-only"),
+	}})
+	if err != nil || web.Phone != "" {
+		t.Fatal("create web-only reporter:", web, err)
+	}
+	login, err := f.auth.Login(f.ctx, usecase.LoginInput{Username: "web-only", Password: "web-reporter-test-only", Reporter: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := login.Actor
+	actor.Department = "Changed client value"
+	const key = "00000000-0000-4000-8000-000000000009"
+	type submission struct {
+		ticket  domain.Ticket
+		created bool
+		err     error
+	}
+	submissions := make(chan submission, 2)
+	for range 2 {
+		go func() {
+			ticket, created, err := f.tickets.PortalSubmit(f.ctx, actor, "  Printer error  ", " Lab ", key)
+			submissions <- submission{ticket, created, err}
+		}()
+	}
+	first, second := <-submissions, <-submissions
+	webTicket := first.ticket
+	if first.err != nil || second.err != nil || first.created == second.created || webTicket.ID != second.ticket.ID {
+		t.Fatal("web retries did not replay a single ticket:", first, second)
+	}
+	if webTicket.Source != domain.WebSource || webTicket.Status != domain.Open || webTicket.Department != web.Department ||
+		webTicket.Problem != "Printer error" || webTicket.Location != "Lab" || f.count("SELECT count(*) FROM outgoing_messages") != 0 {
+		t.Fatal("web ticket did not preserve reporter identity and channel:", webTicket)
+	}
+
+	wa := f.report("whatsapp-intake", f.reporter, "Network issue")
+	list, err := f.tickets.List(f.ctx, actor, usecase.TicketFilter{Page: usecase.Page{Number: 1, Limit: 10}}, true)
+	if err != nil || list.Total != 2 || len(list.Items) != 2 || list.Items[0].Source != domain.WhatsAppSource || list.Items[1].Source != domain.WebSource {
+		t.Fatal("shared history did not include both channels:", list, err)
+	}
+	changed, err := f.tickets.Update(f.ctx, f.admin, webTicket.ID, usecase.TicketFields{Location: ptr("Room 12")})
+	if err != nil || changed.Location != "Room 12" || changed.Problem != webTicket.Problem || changed.ReporterID == nil || *changed.ReporterID != web.ID {
+		t.Fatal("admin did not update the ticket:", changed, err)
+	}
+	if _, err = f.tickets.Action(f.ctx, usecase.ActionInput{Actor: f.admin, TicketID: wa.ID, Details: "Reconnected"}, usecase.Resolve); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.tickets.Delete(f.ctx, f.admin, wa.ID); err != nil {
+		t.Fatal("delete resolved ticket:", err)
+	}
+	if _, err = f.tickets.AdminDetail(f.ctx, f.admin, wa.ID); !errors.Is(err, domain.Missing) {
+		t.Fatal("deleted ticket still visible to admin:", err)
+	}
+	if f.count("SELECT count(*) FROM ticket_actions WHERE ticket_id=$1 AND kind='final'", wa.ID) != 1 ||
+		f.count("SELECT count(*) FROM outgoing_messages WHERE ticket_id=$1 AND state='cancelled'", wa.ID) != 1 {
+		t.Fatal("ticket deletion did not retain final action and cancel the pending acknowledgment")
+	}
+	if err = f.tickets.Delete(f.ctx, f.admin, webTicket.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.tickets.PortalDetail(f.ctx, actor, webTicket.ID); !errors.Is(err, domain.Missing) {
+		t.Fatal("deleted ticket still visible to reporter:", err)
+	}
+	if _, _, err = f.tickets.PortalSubmit(f.ctx, actor, "Printer error", "Lab", key); !errors.Is(err, domain.Missing) {
+		t.Fatal("retry revived a deleted ticket:", err)
+	}
+	list, err = f.tickets.List(f.ctx, actor, usecase.TicketFilter{Page: usecase.Page{Number: 1, Limit: 10}}, true)
+	if err != nil || list.Total != 0 || len(list.Items) != 0 || len(list.Departments) != 0 {
+		t.Fatal("deleted tickets are still in history:", list, err)
+	}
+}
+
 func TestPostgresReportRollbackDuplicateCancellationAndRetention(t *testing.T) {
 	f := newFixture(t)
 	now := time.Now().UTC().Truncate(time.Second)

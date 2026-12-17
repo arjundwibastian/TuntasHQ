@@ -13,6 +13,7 @@ import (
 type SessionUseCase interface {
 	Login(context.Context, usecase.LoginInput) (usecase.LoginOutput, error)
 	Logout(context.Context, string) error
+	AdminLogout(context.Context, string) error
 }
 type AuthHandler struct {
 	auth   SessionUseCase
@@ -55,5 +56,12 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	middleware.ClearCookie(w, h.secure)
+	w.WriteHeader(http.StatusNoContent)
+}
+func (h *AuthHandler) AdminLogout(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.AdminLogout(r.Context(), middleware.AdminToken(r)); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

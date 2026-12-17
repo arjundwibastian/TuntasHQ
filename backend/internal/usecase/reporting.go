@@ -118,7 +118,7 @@ func advanceDraft(ctx context.Context, session Conversation, draft domain.Draft,
 	draft.ExpiresAt = message.SentAt.Add(Inactivity)
 	draft.Revision++
 	purpose, body, outcome := "guidance", answerGuide, "unsupported"
-	answer, ok := clean(message.Text, 2000)
+	answer, ok := clean(message.Text, reportFieldLimit)
 	switch {
 	case message.Kind == "reaction":
 		_, err := session.Save(ctx, draft)

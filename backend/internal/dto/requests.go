@@ -14,3 +14,7 @@ type ReporterRequest struct {
 type ActionRequest struct {
 	Details string `json:"details"`
 }
+type TicketRequest struct {
+	Problem  *string `json:"problem"`
+	Location *string `json:"location"`
+}

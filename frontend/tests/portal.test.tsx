@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ApiError, portal, unauthorized } from '../src/api';
+import { admin, ApiError, portal, unauthorized } from '../src/api';
+import { ReportForm } from '../src/report';
 import { dateLabel, Feedback, StatusBadge } from '../src/ui';
 
 test('displays WIB timestamps and each localized status', () => {
@@ -34,4 +35,37 @@ test('classifies 401 and accepts an empty logout response', async (t) => {
   );
   await assert.rejects(portal.me(), (error) => unauthorized(error) && error instanceof ApiError);
   assert.equal(await portal.logout(), undefined);
+});
+
+test('submits only the report fields using the reporter session and retry key', async (t) => {
+  const fields = { problem: 'Printer macet', location: 'Lab 2' };
+  const key = '00000000-0000-4000-8000-000000000001';
+  t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+    assert.equal(path, '/api/portal/tickets');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.credentials, 'same-origin');
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('Idempotency-Key'), key);
+    assert.equal(headers.get('X-TuntasHQ-Request'), '1');
+    assert.equal(headers.has('Authorization'), false);
+    assert.deepEqual(JSON.parse(String(init.body)), fields);
+    return Response.json({ data: { ...fields, source: 'web' } }, { status: 201 });
+  });
+  assert.equal((await portal.submit(fields, key)).source, 'web');
+  const form = renderToStaticMarkup(
+    <ReportForm submitLabel="Kirim laporan" onSubmit={async () => {}} />,
+  );
+  assert.match(form, /for="report-problem">Kendala/);
+  assert.match(form, /for="report-location">Lokasi/);
+  assert.match(form, /Kirim laporan/);
+});
+
+test('uses the admin bearer token for ticket deletion', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+    assert.equal(path, '/api/tickets/ticket-id');
+    assert.equal(init.method, 'DELETE');
+    assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer admin-token');
+    return new Response(null, { status: 204 });
+  });
+  await admin.remove('admin-token', 'ticket-id');
 });

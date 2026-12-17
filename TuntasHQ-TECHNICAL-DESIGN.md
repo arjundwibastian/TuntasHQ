@@ -22,7 +22,7 @@ The owner's existing personal WhatsApp is the reporter. Meta's test number is th
 
 ## 2. Admin authentication
 
-Choose opaque bearer tokens backed by database sessions. JWT claims and refresh-token rotation are unnecessary for a single-admin Postman demo.
+Use opaque bearer tokens backed by database sessions for Postman and the admin portal. The portal keeps the token in memory for the current page.
 
 1. A setup command creates exactly one admin from locally supplied username/password configuration. It must not silently reset an existing admin.
 2. Preserve the existing salted scrypt encoding for both admins and reporters: `scrypt$32768$8$1$<32-lowercase-hex-character-salt>$<128-lowercase-hex-character-derived-key>`. The current Node code passes the salt's hex string as text to scrypt; Go verification must use those same UTF-8 salt-string bytes, not decode the salt into 16 raw bytes. Derive 64 bytes with N=32768, r=8, p=1 and compare in constant time. Use `crypto/rand`, `golang.org/x/crypto/scrypt`, and `crypto/subtle`; validate stored parameters before deriving. Verify the stored format with a known-answer fixture and password validation tests. Do not switch to bcrypt, reset credentials, or reseed users to hide an incompatibility. See [Go scrypt](https://pkg.go.dev/golang.org/x/crypto/scrypt).
@@ -39,13 +39,16 @@ All administrative `/api` routes below except login require the admin token. Rep
 | Method/path | Purpose |
 | --- | --- |
 | `POST /api/auth/login` | Username/password to bearer token and expiration |
-| `POST /api/reporters` | Create department label, normalized number, active flag |
+| `POST /api/auth/logout` | Revoke the authenticated bearer token |
+| `POST /api/reporters` | Create department label, credentials, and optional normalized phone |
 | `GET /api/reporters` | Paginated reporter list |
 | `GET /api/reporters/:id` | Reporter detail |
 | `PATCH /api/reporters/:id` | Update label, number, or active flag |
 | `DELETE /api/reporters/:id` | Delete user while retaining submitted tickets/actions |
 | `GET /api/tickets` | Paginated submitted tickets; optional status filter |
-| `GET /api/tickets/:id` | Original report, department snapshot, status, chronological actions |
+| `GET /api/tickets/:id` | Report fields, department snapshot, status, chronological actions |
+| `PATCH /api/tickets/:id` | Edit the problem or location |
+| `DELETE /api/tickets/:id` | Hide the ticket and record the deletion |
 | `POST /api/tickets/:id/actions` | Add ordinary action, with automatic first progress transition |
 | `PATCH /api/tickets/:id/actions/:actionId` | Edit details only; no reassignment/type/status changes |
 | `DELETE /api/tickets/:id/actions/:actionId` | Delete ordinary action only |
@@ -56,9 +59,10 @@ All administrative `/api` routes below except login require the admin token. Rep
 | `GET /api/portal/auth/me` | Existing authenticated account JSON |
 | `POST /api/portal/auth/logout` | Revoke reporter session, clear cookie, return 204 |
 | `GET /api/portal/tickets` | Shared read-only history with existing search/filter/pagination contract |
+| `POST /api/portal/tickets` | Create a web ticket from the authenticated reporter's form |
 | `GET /api/portal/tickets/:id` | Safe existing ticket-detail allowlist |
 
-There is no generic ticket-status update, reopen, delete-ticket, or edit-original-report endpoint. Use 400 for malformed/invalid input, 401 for admin authentication failures, 404 for missing resources, 409 for duplicates or invalid lifecycle operations, and 5xx for recoverable internal failures. Return structured errors with a stable code and short explanation.
+Progress and resolution have dedicated action endpoints. Use 400 for malformed or invalid input, 401 for authentication failures, 404 for missing resources, 409 for duplicates or invalid lifecycle operations, and 5xx for recoverable internal failures. Return structured errors with a stable code and short explanation.
 
 ## 4. Minimal database relationships
 
@@ -69,14 +73,14 @@ There is no generic ticket-status update, reopen, delete-ticket, or edit-origina
 | `reporters` | Existing ID, label/number/active/binding fields plus portal username/password hash introduced by migration 002 |
 | `reporter_sessions` | Existing reporter cookie-token SHA-256 digest, reporter association, expiration |
 | `reporting_sessions` | ID, reporter ID, bound phone, state, answers, latest provider time, deadline, revision, terminal reason |
-| `tickets` | ID, unique public reference, unique originating session reference, nullable reporter ID, department snapshot, original answers, status/timestamps |
+| `tickets` | ID, unique public reference, source, WhatsApp session or optional web idempotency key, nullable reporter ID, department snapshot, report fields, status/timestamps, deletion metadata |
 | `ticket_actions` | ID, ticket ID, ordinary/final kind, details, creator/time, last editor/time |
 | `incoming_events` | Unique provider message ID, provider/receipt times, authorized binding/session, processing outcome |
 | `outgoing_messages` | Purpose, target binding, session/ticket ID, applicable state/revision, logical dedupe key, attempts/outcome |
 
 Choose UUIDs for stable internal IDs. Keep public references separate; their exact display format does not affect identity.
 
-Use a partial uniqueness constraint for one active reporting session per reporter, a unique originating-session reference for ticket submission, and a unique final action per ticket. Add nonblank text/length and valid-status/type constraints where appropriate. Do not infer current status by counting actions: ordinary actions are deletable.
+Use a partial uniqueness constraint for one active WhatsApp session per reporter, a unique originating session for WhatsApp tickets, a unique web idempotency key per reporter, and a unique final action per ticket. Web submissions lock the reporter while reading the current department and checking for retries. Admin deletion marks a ticket as deleted, hides it from queries, and cancels queued ticket acknowledgments.
 
 Physical reporter deletion is supported. Select `tickets.reporter_id ON DELETE SET NULL`; never cascade-delete tickets or actions from a reporter. Ticket detail uses the saved department label, so it works without a surviving reporter row. UUIDs are not reused. This is the selected way to preserve tickets after actual user deletion; soft delete is not required.
 

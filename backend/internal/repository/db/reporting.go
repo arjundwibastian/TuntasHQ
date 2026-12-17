@@ -92,8 +92,7 @@ func (c *conversation) Submit(ctx context.Context, d domain.Draft) (domain.Ticke
 	if _, err := c.Save(ctx, d); err != nil {
 		return domain.Ticket{}, err
 	}
-	ticket, err := scanTicket(c.tx.QueryRow(ctx, `INSERT INTO tickets(session_id,reporter_id,department_name,problem,location)
-  VALUES($1,$2,$3,$4,$5) RETURNING `+ticketColumns, d.ID, c.reporter.ID, c.reporter.Department, d.Problem, d.Location), false)
+	ticket, err := insertTicket(ctx, c.tx, c.reporter.ID, c.reporter.Department, d.Problem, d.Location, domain.WhatsAppSource, d.ID, "")
 	return ticket, draftWriteError(err)
 }
 func (c *conversation) Queue(ctx context.Context, n domain.Notice) error {

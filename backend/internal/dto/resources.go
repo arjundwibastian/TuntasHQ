@@ -25,6 +25,7 @@ type Ticket struct {
 	Problem    string  `json:"problem"`
 	Location   string  `json:"location"`
 	Status     string  `json:"status"`
+	Source     string  `json:"source"`
 	CreatedAt  string  `json:"created_at"`
 	UpdatedAt  string  `json:"updated_at"`
 	ResolvedAt *string `json:"resolved_at"`

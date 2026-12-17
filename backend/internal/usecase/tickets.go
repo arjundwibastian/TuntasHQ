@@ -23,6 +23,10 @@ type TicketDetail struct {
 	Ticket  domain.Ticket
 	Actions []domain.Action
 }
+type TicketFields struct {
+	Problem  *string
+	Location *string
+}
 type ActionInput struct {
 	Actor                       domain.Actor
 	TicketID, ActionID, Details string
@@ -47,6 +51,9 @@ type TicketReader interface {
 type TicketRepository interface {
 	TicketReader
 	ReadAdminTicket(context.Context, string) (TicketDetail, error)
+	SubmitWebTicket(ctx context.Context, reporterID, problem, location, requestID string) (domain.Ticket, bool, error)
+	UpdateTicket(ctx context.Context, id string, fields TicketFields) (domain.Ticket, error)
+	DeleteTicket(ctx context.Context, id, adminID string) error
 	MutateAction(context.Context, ActionInput, ActionOperation, func(domain.Status, string) (ActionMutation, error)) (domain.Action, error)
 }
 type Tickets struct{ repo TicketRepository }
@@ -90,6 +97,59 @@ func (s *Tickets) AdminDetail(ctx context.Context, actor domain.Actor, id string
 		return TicketDetail{}, err
 	}
 	return s.repo.ReadAdminTicket(ctx, id)
+}
+func (s *Tickets) PortalSubmit(ctx context.Context, actor domain.Actor, problem, location, requestID string) (domain.Ticket, bool, error) {
+	if err := requireRole(actor, domain.ReporterRole); err != nil {
+		return domain.Ticket{}, false, err
+	}
+	if requestID != "" && !ValidID(requestID) {
+		return domain.Ticket{}, false, fmt.Errorf("%w: invalid idempotency key", domain.Invalid)
+	}
+	problem, err := cleanReportField(problem, "problem")
+	if err != nil {
+		return domain.Ticket{}, false, err
+	}
+	location, err = cleanReportField(location, "location")
+	if err != nil {
+		return domain.Ticket{}, false, err
+	}
+	return s.repo.SubmitWebTicket(ctx, actor.ID, problem, location, requestID)
+}
+func (s *Tickets) Update(ctx context.Context, actor domain.Actor, id string, fields TicketFields) (domain.Ticket, error) {
+	if err := requireResource(actor, domain.AdminRole, id); err != nil {
+		return domain.Ticket{}, err
+	}
+	if fields.Problem == nil && fields.Location == nil {
+		return domain.Ticket{}, fmt.Errorf("%w: provide a problem or a location", domain.Invalid)
+	}
+	if fields.Problem != nil {
+		problem, err := cleanReportField(*fields.Problem, "problem")
+		if err != nil {
+			return domain.Ticket{}, err
+		}
+		fields.Problem = &problem
+	}
+	if fields.Location != nil {
+		location, err := cleanReportField(*fields.Location, "location")
+		if err != nil {
+			return domain.Ticket{}, err
+		}
+		fields.Location = &location
+	}
+	return s.repo.UpdateTicket(ctx, id, fields)
+}
+func (s *Tickets) Delete(ctx context.Context, actor domain.Actor, id string) error {
+	if err := requireResource(actor, domain.AdminRole, id); err != nil {
+		return err
+	}
+	return s.repo.DeleteTicket(ctx, id, actor.ID)
+}
+func cleanReportField(value, name string) (string, error) {
+	text, ok := clean(value, reportFieldLimit)
+	if !ok {
+		return "", fmt.Errorf("%w: %s must contain 1 to %d characters", domain.Invalid, name, reportFieldLimit)
+	}
+	return text, nil
 }
 func (s *Tickets) Action(ctx context.Context, in ActionInput, op ActionOperation) (domain.Action, error) {
 	if err := requireResource(in.Actor, domain.AdminRole, in.TicketID); err != nil {

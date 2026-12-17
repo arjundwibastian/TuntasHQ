@@ -23,18 +23,21 @@ List defaults are `page=1` and `limit=20`. Use integer page numbers beginning at
 | Method and path | Body or filters | Data |
 | --- | --- | --- |
 | `GET /api/reporters` | `page`, `limit` | Reporter array |
-| `POST /api/reporters` | `department_name`, `phone`, `username`, `password`, optional `active` | Reporter |
+| `POST /api/auth/logout` | | Empty 204 and revoked bearer token |
+| `POST /api/reporters` | `department_name`, `username`, `password`, optional `phone`, optional `active` | Reporter |
 | `GET /api/reporters/{id}` | | Reporter |
 | `PATCH /api/reporters/{id}` | One or more of the reporter creation fields | Reporter |
 | `DELETE /api/reporters/{id}` | | Empty 204 |
 | `GET /api/tickets` | `page`, `limit`, optional `status`, `q`, `department` | Administrative ticket array |
 | `GET /api/tickets/{id}` | | Administrative ticket with chronological `actions` |
+| `PATCH /api/tickets/{id}` | One or both of `problem`, `location` | Updated administrative ticket |
+| `DELETE /api/tickets/{id}` | | Empty 204. Removes the ticket from both history views and retains related records |
 | `POST /api/tickets/{id}/actions` | `details` | Created ordinary action |
 | `PATCH /api/tickets/{id}/actions/{actionId}` | `details` | Updated action |
 | `DELETE /api/tickets/{id}/actions/{actionId}` | | Empty 204 for an ordinary action |
 | `POST /api/tickets/{id}/resolve` | `details` | Created final action |
 
-A reporter response has `id`, `department_name`, `phone`, `username`, `active`, `created_at`, and `updated_at`. A legacy unprovisioned row has `username: null`. An administrative ticket includes the portal ticket fields and `reporter_id`, which is nullable after physical deletion. An action includes `id`, `ticket_id`, `kind`, `details`, `created_by`, `created_at`, `updated_by`, and `updated_at`. The edit fields remain null until edited.
+A reporter response has `id`, `department_name`, `phone`, `username`, `active`, `created_at`, and `updated_at`. A web-only account has `phone: ""`. Set `phone` to an empty string when updating a provisioned account to remove WhatsApp access. A legacy unprovisioned row has `username: null`. An administrative ticket includes the portal ticket fields and `reporter_id`, which becomes null if the reporter account is deleted. An action includes `id`, `ticket_id`, `kind`, `details`, `created_by`, `created_at`, `updated_by`, and `updated_at`. The edit fields remain null until edited.
 
 ## Reporter portal
 
@@ -44,11 +47,14 @@ A reporter response has `id`, `department_name`, `phone`, `username`, `active`, 
 | `GET /api/portal/auth/me` | | Current account |
 | `POST /api/portal/auth/logout` | | Empty 204 and cleared cookie |
 | `GET /api/portal/tickets` | `q`, `department`, `status`, `page`, `limit` | Safe ticket array |
+| `POST /api/portal/tickets` | `problem`, `location` | Open web ticket with its reference, plus a `Location` header |
 | `GET /api/portal/tickets/{id}` | | Safe ticket detail |
 
 Cookie mutations require the exact `PORTAL_ORIGIN` and `X-TuntasHQ-Request: 1`. The one-hour `tuntashq_reporter` cookie is HttpOnly, SameSite Strict, scoped to `/api/portal`, and Secure with `NODE_ENV=production`. The app sends same-origin credentials. Admin bearer tokens and reporter cookies have separate lookups. The login limit is five attempts per minute per client IP for each login route.
 
-The safe ticket data has exactly `id`, `reference`, `department_name`, `problem`, `location`, `status`, `created_at`, `updated_at`, and `resolved_at`. Statuses are `open`, `in_progress`, and `resolved`. Unresolved tickets have a null resolution timestamp. Reference/problem search is case-insensitive and literal, including `%` and `_`. Department and status filters combine with search, and departments are distinct historical snapshots from all tickets. Any provisioned active reporter can see all departments' submitted tickets.
+Web submission takes the department from the reporter's account and trims both fields. Each field accepts 1–2,000 characters. An optional UUID `Idempotency-Key` identifies a logical submission per reporter. The first successful submission returns 201, and a repeat with the same key returns the existing ticket with 200, or 404 if it has since been deleted.
+
+The safe ticket data has `id`, `reference`, `department_name`, `problem`, `location`, `status`, `source`, `created_at`, `updated_at`, and `resolved_at`. Sources are `web` and `whatsapp`. Statuses are `open`, `in_progress`, and `resolved`. Unresolved tickets have a null resolution timestamp. Reference/problem search is case-insensitive and literal, including `%` and `_`. Department and status filters combine with search. Any provisioned active reporter can see all departments' visible submitted tickets.
 
 ## Provider and health
 

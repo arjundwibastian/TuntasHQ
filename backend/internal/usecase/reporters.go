@@ -35,8 +35,8 @@ func (s *Reporters) Create(ctx context.Context, in ReporterInput) (domain.Report
 		return domain.Reporter{}, err
 	}
 	c := in.Change
-	if c.Department == nil || c.Phone == nil || c.Username == nil || c.Password == nil {
-		return domain.Reporter{}, fmt.Errorf("%w: department, phone, username and password are required", domain.Invalid)
+	if c.Department == nil || c.Username == nil || c.Password == nil {
+		return domain.Reporter{}, fmt.Errorf("%w: department, username and password are required", domain.Invalid)
 	}
 	if c.Active == nil {
 		v := true
@@ -70,7 +70,7 @@ func validateReporter(c ReporterChange) (ReporterChange, error) {
 		}
 		c.Department = &name
 	}
-	if c.Phone != nil {
+	if c.Phone != nil && *c.Phone != "" {
 		phone, err := NormalizePhone(*c.Phone)
 		if err != nil {
 			return c, err

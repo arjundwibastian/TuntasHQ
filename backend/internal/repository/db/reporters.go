@@ -9,7 +9,7 @@ import (
 	"tuntashq/internal/usecase"
 )
 
-const publicReporter = "id,department_name,phone,active,username,binding_id,created_at,updated_at"
+const publicReporter = "id,department_name,coalesce(phone,''),active,username,binding_id,created_at,updated_at"
 
 func scanReporter(row scanner) (domain.Reporter, error) {
 	var r domain.Reporter
@@ -18,7 +18,7 @@ func scanReporter(row scanner) (domain.Reporter, error) {
 }
 func (s *Store) InsertReporter(ctx context.Context, c usecase.ReporterChange) (domain.Reporter, error) {
 	r, err := scanReporter(s.pool.QueryRow(ctx, `INSERT INTO reporters(department_name,phone,active,username,password_hash)
-  VALUES($1,$2,$3,$4,$5) RETURNING `+publicReporter, c.Department, c.Phone, c.Active, c.Username, c.Hash))
+  VALUES($1,NULLIF($2,''),$3,$4,$5) RETURNING `+publicReporter, c.Department, c.Phone, c.Active, c.Username, c.Hash))
 	return r, translate(err)
 }
 func (s *Store) ReadReporter(ctx context.Context, id string) (domain.Reporter, error) {
@@ -64,7 +64,8 @@ func (s *Store) UpdateReporter(ctx context.Context, id string, c usecase.Reporte
 				return err
 			}
 		}
-		result, err = scanReporter(tx.QueryRow(ctx, `UPDATE reporters SET department_name=coalesce($2,department_name),phone=coalesce($3,phone),
+		result, err = scanReporter(tx.QueryRow(ctx, `UPDATE reporters SET department_name=coalesce($2,department_name),
+   phone=CASE WHEN $3::text IS NULL THEN phone ELSE NULLIF($3,'') END,
    active=coalesce($4,active),username=coalesce($5,username),password_hash=coalesce($6,password_hash),
    binding_id=CASE WHEN $7 THEN gen_random_uuid() ELSE binding_id END,
    phone_bound_at=CASE WHEN $7 THEN clock_timestamp() ELSE phone_bound_at END,

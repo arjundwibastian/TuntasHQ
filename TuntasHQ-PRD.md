@@ -5,7 +5,7 @@
 - Status approved product baseline, amended for a clean rebuild
 - Product owner Arjun Dwi Bastian
 
-Release: Personal demo, WhatsApp intake, protected Postman API, and reporter portal
+Release: Personal demo with web and WhatsApp intake, reporter portal, and admin ticket management
 
 ## 1. Document status
 
@@ -19,17 +19,17 @@ The owner authorized replacing both application implementations on 21 November 2
 
 University staff sometimes send IT problems directly to technicians through WhatsApp because it feels quicker than the provided reporting website. Technicians must copy those reports into a system and can forget to do so.
 
-TuntasHQ records supported WhatsApp reports without manual re-entry. The reporting conversation collects exactly two answers: the problem and its location. The admin operates the resulting tickets through authenticated API requests in Postman.
+TuntasHQ records reports from a web form and from the WhatsApp bot. Each channel collects the problem and its location. Administrators manage tickets in the admin portal or through authenticated API requests.
 
-Release one is a personal demo. The read-only reporter portal is part of release one. Institutional rollout, staff adoption, production support commitments, and formal document generation are future work.
+Release one is a personal demo. Institutional rollout, staff adoption, production support commitments, and formal document generation are future work.
 
 ## 3. Users and fixed constraints
 
 | Actor | Purpose | Release-one access |
 | --- | --- | --- |
 | Registered reporter | Submit an IT problem | Personal WhatsApp account |
-| Provisioned active reporter | Read shared ticket history across all departments | React/TypeScript/Vite portal and cookie-authenticated API |
-| Single admin (the project owner) | Manage reporter records, tickets, and actions | Login and protected Postman API |
+| Provisioned active reporter | Submit reports and view shared ticket history | React/TypeScript/Vite portal and cookie-authenticated API |
+| Single admin (the project owner) | Manage reporter records, tickets, and actions | Admin portal and protected API |
 | Unknown or inactive sender | No authorized reporting access | No bot reply, reporting draft, or ticket |
 
 **Owner decisions**
@@ -50,7 +50,7 @@ Release one is a personal demo. The read-only reporter portal is part of release
 - One application, one PostgreSQL database, one demo institution.
 - Indonesian bot copy.
 - A department name is a label on a reporter record. A separate department-management API is unnecessary for this release.
-- One normalized phone number per reporter record, unique among existing reporter records.
+- An optional normalized phone number per reporter record, unique among existing reporter records.
 - Keep an active/inactive flag so access can be revoked without deleting a record.
 
 ## 4. Scope and completion criteria
@@ -59,11 +59,11 @@ Release one is a personal demo. The read-only reporter portal is part of release
 
 | Area | Included behavior |
 | --- | --- |
-| Intake | Official WhatsApp integration; registered-sender check; `/report`; problem and location questions |
+| Intake | Signed-in web form and WhatsApp `/report`; both collect a problem and location |
 | Conversation | Persistent draft; one active draft per reporter; `/cancel`; repeated-command handling; 10-minute inactivity deadline; automatic cancellation notice |
 | Content | Text and image-caption text; no media download or analysis |
-| Admin | Login/token, reporter CRUD, ticket list/detail, action create/read/update/delete within the rules below, ticket resolution |
-| Reporter portal | Login, logout, session restoration, shared ticket list and detail, search, filters, pagination, and safe read-only response fields |
+| Admin | Login, reporter CRUD through the API, ticket edit and removal, and progress and resolution actions |
+| Reporter portal | Login, logout, session restoration, web submission, shared ticket history, search, filters, and pagination |
 | Reliability | Duplicate incoming-message protection, durable state, atomic ticket/status changes, recoverable outgoing work |
 | Demo evidence | Real WhatsApp conversation, persisted ticket, authenticated Postman walkthrough, negative and recovery checks |
 
@@ -71,7 +71,7 @@ Release one is a personal demo. The read-only reporter portal is part of release
 
 - Public registration, multiple admins, multi-institution support, and group chats.
 - Media storage, OCR, transcription, AI troubleshooting, and attachments.
-- `/back`, editing submitted problem/location fields, reopening tickets, ticket deletion, and automated assignment/escalation.
+- `/back`, reopening tickets, and automated assignment/escalation.
 - Reporter status lookup, completion/progress notifications, and other proactive messaging beyond the specified draft-cancellation notice.
 - Generated reports, recommendation letters, institutional rollout, and production SLA commitments.
 
@@ -87,7 +87,7 @@ The owner can demonstrate all of the following:
 
 The reporter portal must work against the Go backend and PostgreSQL. Live Meta delivery and real browser access each require their own evidence.
 
-Demonstrate account setup, idempotent migrations, and browser login, session restoration, shared list and detail, search, filters, pagination, logout, and expiry or revocation against the new application and isolated database.
+Demonstrate account setup, idempotent migrations, browser login, web submission, shared history for both channels, admin ticket management, logout, and expiry or revocation against the application and isolated database.
 
 ## 5. Reporting journey
 
@@ -233,7 +233,7 @@ User and number changes take effect at their committed database boundary. In-fli
 
 Both `Open → In progress → Resolved` and `Open → Resolved` are allowed. An ordinary action and its automatic first status change save together. Resolution and its new final action save together. Failure leaves neither partial change committed.
 
-A returning problem needs a new report. The original ticket remains available. Ticket deletion and editing original problem/location fields are excluded.
+A returning problem needs a new report. Admins may edit a submitted ticket's problem or location, or remove the ticket from both history views. Removal retains ticket and action records.
 
 ### 9.2 Action rules
 
@@ -246,7 +246,6 @@ A returning problem needs a new report. The original ticket remains available. T
 - Final details can be corrected but cannot become blank. Such edits keep the ticket Resolved.
 - Deleting all ordinary actions does not return an In progress ticket to Open.
 - Action history is mutable; it is not an immutable audit log. A separate edit/delete audit trail is future work.
-- Corrections to the original problem/location belong in action details and do not overwrite the original report.
 
 The admin must submit a new final description containing the fix and how it was checked. Existing work notes alone cannot resolve a ticket. The system checks presence/length, not whether a human's claimed fix is true.
 
@@ -270,7 +269,7 @@ API paths, token storage, password hashing, and transaction implementation belon
 
 ### Reporter portal contract
 
-- Keep login, session restoration, logout, shared read-only ticket history and detail under /api/portal. Use the starter resource and list envelopes as shown in the API contract.
+- Keep login, session restoration, logout, web submission, and shared ticket history under `/api/portal`. Existing tickets are read-only for reporters.
 - Keep the one-hour HttpOnly reporter cookie, exact-origin and custom-header checks, and separate admin bearer authentication.
 - Use same-origin requests through Vite locally and an HTTPS reverse proxy for production. Ticket responses use an explicit safe-field allowlist, and list filters, search, and pagination apply across all departments.
 
@@ -383,7 +382,7 @@ No dates are promised. Finish each observable milestone before adding future fea
 
 ## 15. Future phases and remaining evidence
 
-Future admin dashboard: present administrative API workflows visually, plus separately scoped manual ticket creation and administration. The reporter portal is included in this release.
+Future admin dashboard work includes reporter account management in the browser and manual ticket creation on behalf of reporters.
 
 Future reporting/documents: define specific report types, recommendation-letter templates, approval authority, and required inputs before implementation.
 

@@ -1,6 +1,6 @@
 # TuntasHQ
 
-TuntasHQ records IT issues submitted through the Meta WhatsApp test sender. Each report contains a problem and its location. The reporter portal shows shared read-only ticket history. Administrators manage reporters, tickets, and actions through Postman.
+TuntasHQ accepts IT reports through a signed-in web form or the Meta WhatsApp bot. Each report contains a problem and its location. Reporters can submit and view shared ticket history. Admins can edit, resolve, and delete tickets in the admin portal and manage reporter accounts through the API or Postman.
 
 ## Architecture
 
@@ -11,7 +11,7 @@ TuntasHQ records IT issues submitted through the Meta WhatsApp test sender. Each
 | `backend/internal/{handler,dto,middleware,transport/http}` | HTTP request validation, authentication, routing, and response mapping |
 | `backend/internal/{repository/db,infrastructure,worker}` | pgx persistence and transactions, connection pooling, Meta adapter, and background work |
 | `backend/migrations` | Versioned PostgreSQL schema and checksum ledger |
-| `frontend/src` | React router, reporter session, ticket history and details |
+| `frontend/src` | Reporter web form, shared ticket history, and admin ticket management |
 | `frontend/tests` | Frontend unit tests and Chromium-to-Go test harness |
 | `postman` | Admin, portal, and webhook verification requests |
 
@@ -32,7 +32,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
-In `backend/.env` set `ADMIN_PASSWORD` to your local password of at least 12 characters. For a portal-only run, leave the five Meta values blank. Check that `DATABASE_URL` targets `tuntashq_rebuild_dev`. From `backend`:
+In `backend/.env` set `ADMIN_PASSWORD` to your local password of at least 12 characters. Meta settings are optional for web reporting. Incomplete or invalid Meta settings disable the bot and log a warning. Check that `DATABASE_URL` targets `tuntashq_rebuild_dev`. From `backend`:
 
 ```powershell
 go mod download
@@ -48,11 +48,13 @@ Set-Location 'C:\Users\arjun\Pictures\project\BeresOps'
 npm run dev --prefix frontend
 ```
 
-Open [the portal](http://localhost:5173). In Postman, import `postman/TuntasHQ.postman_collection.json` and the local environment. Run **Admin login** and **Create reporter**, then use that reporter’s credentials in the portal. Login sets the reporter cookie. Admin requests use their separate bearer token. All portal requests go through Vite's same-origin `/api` proxy to `127.0.0.1:3000`. Use the hostname `localhost` as shown so the cookie and configured Origin match.
+Open [the reporter portal](http://localhost:5173). In Postman, import `postman/TuntasHQ.postman_collection.json` and the local environment. Run **Admin login** and **Create reporter**. For a web-only account, omit `phone` from the reporter request. Sign in with the reporter's credentials and choose **Buat laporan**.
+
+To manage reports, use [the admin portal](http://localhost:5173/admin) with the account created by `adminsetup`. Admin sign-in lasts until logout, expiry, or a page reload. Vite proxies both portals' API requests to `127.0.0.1:3000`. Use the hostname `localhost` so the reporter cookie and configured Origin match.
 
 ## API conventions
 
-The [API contract](docs/api-contract.md) specifies routes and DTOs. Resources use `{"data": {...}}`, lists use `{"data": [], "meta": {...}}`, and errors use `{"error": {"code": "...", "message": "..."}}`. The portal list keeps counts and department options in `meta`. Successful logout and delete return an empty 204. The portal cannot mutate tickets. Admin login credentials and Meta secrets stay in local configuration or the deployment environment.
+The [API contract](docs/api-contract.md) specifies routes and DTOs. Resources use `{"data": {...}}`, lists use `{"data": [], "meta": {...}}`, and errors use `{"error": {"code": "...", "message": "..."}}`. The portal list keeps counts and department options in `meta`. Successful logout and delete return an empty 204. Reporters can create tickets, and existing tickets are read-only to them. Admin login credentials and Meta secrets stay in local configuration or the deployment environment.
 
 ## Meta test sender
 

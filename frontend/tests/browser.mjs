@@ -166,7 +166,7 @@ try {
   const fill = (selector, value) =>
     evaluate(`(() => {
     const field = document.querySelector(${JSON.stringify(selector)});
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(value)});
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, ${JSON.stringify(value)});
     field.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   const select = (index, value) =>
@@ -230,6 +230,58 @@ try {
   await see('Sesi Anda telah berakhir');
   await login();
   await see('Riwayat laporan');
+  await click('Buat laporan');
+  await see('Bagian Akademik');
+  await fill('#report-problem', 'Web browser test printer');
+  await fill('#report-location', 'Lab Browser');
+  await click('Kirim laporan');
+  await see('berhasil dikirim');
+  await see('Formulir web');
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  assert.equal(await evaluate("document.body.innerText.includes('Edit laporan')"), false);
+  assert.equal(await evaluate("document.body.innerText.includes('Hapus laporan')"), false);
+  const webTicketID = await evaluate("location.pathname.split('/').at(-1)");
+  assert.match(webTicketID, /^[0-9a-f-]{36}$/);
+  assert.equal(
+    await evaluate(
+      `fetch('/api/tickets/${webTicketID}', { method: 'DELETE' }).then(res => res.status)`,
+    ),
+    401,
+  );
+
+  await loadPage('Page.navigate', { url: `${origin}/admin/tickets/${webTicketID}` });
+  await see('Masuk admin');
+  await fill('#username', 'admin');
+  await fill('#password', password);
+  await click('Masuk');
+  await see('Web browser test printer');
+  await click('Edit laporan');
+  await fill('#report-location', 'Lab Browser Baru');
+  await click('Simpan perubahan');
+  await see('Lab Browser Baru');
+  await fill('#action-details', 'Printer repaired');
+  await click('Selesaikan laporan');
+  await see('Printer repaired');
+  await click('Hapus laporan');
+  await click('Ya, hapus laporan');
+  await see('Kelola laporan');
+  await until(
+    () => evaluate("Boolean(document.querySelector('.tickets-table'))"),
+    'updated admin list',
+  );
+  assert.equal(
+    await evaluate("document.body.innerText.includes('Web browser test printer')"),
+    false,
+  );
+  await click('Keluar');
+  await see('Masuk admin');
+  assert.equal(
+    psql(['-Atc', 'SELECT count(*) FROM admin_sessions WHERE expires_at>clock_timestamp()']),
+    '1',
+  );
+  await loadPage('Page.navigate', { url: `${origin}/tickets/${webTicketID}` });
+  await see('Laporan tidak ditemukan');
+
   await api(`/api/reporters/${reporter.id}`, 'PATCH', { active: false }, admin.token);
   await evaluate("window.dispatchEvent(new Event('focus'))");
   await see('Sesi Anda telah berakhir');

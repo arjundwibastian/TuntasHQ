@@ -24,7 +24,8 @@ a {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 button {
@@ -83,7 +84,8 @@ h2 {
   background: #274bb8;
 }
 input,
-select {
+select,
+textarea {
   width: 100%;
   min-height: 2.8rem;
   padding: 0.55rem 0.72rem;
@@ -220,7 +222,16 @@ label,
 .login-form .button--primary {
   margin-top: 0.85rem;
   min-height: 3rem;
-  justify-content: space-between;
+}
+.login-switch {
+  display: inline-block;
+  margin-top: 1rem;
+  color: #3553ae;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.login-switch:hover {
+  text-decoration: underline;
 }
 .password-field {
   display: flex;
@@ -256,16 +267,26 @@ label,
   align-self: flex-start;
   margin-left: 0.2rem;
 }
-.nav-current {
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.nav-current,
+.portal-nav-link {
   display: flex;
   align-items: center;
   gap: 0.7rem;
   padding: 0.76rem 0.8rem;
   border-radius: 0.7rem;
-  background: #293757;
   color: #e5ebff;
   font-size: 0.9rem;
   font-weight: 650;
+}
+.nav-current,
+.portal-nav-link:hover,
+.portal-nav-link[aria-current='page'] {
+  background: #293757;
 }
 .list-icon {
   display: inline-block;
@@ -616,6 +637,68 @@ tbody tr:hover {
 .report-metadata dd {
   margin: 0;
 }
+.report-entry,
+.admin-management {
+  padding: clamp(1rem, 2.8vw, 2rem);
+}
+.report-entry {
+  max-width: 46rem;
+}
+.report-form,
+.admin-management {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.report-form label:not(:first-child) {
+  margin-top: 0.25rem;
+}
+.report-form textarea {
+  resize: vertical;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.report-form .form-actions,
+.inline-message .form-actions {
+  margin-top: 0.35rem;
+}
+.channel-note {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.admin-management {
+  margin-top: 1rem;
+}
+.admin-management h2:not(:first-child) {
+  margin-top: 0.5rem;
+}
+.button--danger {
+  border: 1px solid #f0cad0;
+  color: #9c263a;
+  background: #fff5f6;
+}
+.button--danger:hover:not(:disabled) {
+  background: #fae7eb;
+}
+.action-note {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+.action-note > p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.action-note .muted {
+  font-size: 0.85rem;
+}
 .skip-link {
   position: fixed;
   z-index: 2;
@@ -678,9 +761,18 @@ tbody tr:hover {
   .section-name {
     display: none;
   }
-  .nav-current {
+  .sidebar nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .nav-current,
+  .portal-nav-link {
     padding: 0.45rem 0.6rem;
     font-size: 0.76rem;
+  }
+  .portal-nav-link .list-icon {
+    display: none;
   }
   .topbar {
     min-height: 3.6rem;

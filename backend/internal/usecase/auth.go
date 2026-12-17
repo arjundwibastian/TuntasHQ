@@ -26,7 +26,7 @@ type AuthRepository interface {
 	FindCredential(context.Context, bool, string) (Credential, error)
 	CreateSession(context.Context, bool, Credential, string) (time.Time, error)
 	FindActor(context.Context, bool, string) (domain.Actor, error)
-	DeleteReporterSession(context.Context, string) error
+	DeleteSession(context.Context, bool, string) error
 	SetupAdmin(context.Context, string, string) error
 }
 type LoginInput struct {
@@ -105,10 +105,16 @@ func role(reporter bool) domain.Role {
 	return domain.AdminRole
 }
 func (a *Auth) Logout(ctx context.Context, token string) error {
+	return a.logout(ctx, true, token)
+}
+func (a *Auth) AdminLogout(ctx context.Context, token string) error {
+	return a.logout(ctx, false, token)
+}
+func (a *Auth) logout(ctx context.Context, reporter bool, token string) error {
 	if len(token) != 43 {
 		return nil
 	}
-	return a.repo.DeleteReporterSession(ctx, TokenDigest(token))
+	return a.repo.DeleteSession(ctx, reporter, TokenDigest(token))
 }
 func (a *Auth) Setup(ctx context.Context, user, password string) error {
 	user = strings.TrimSpace(user)

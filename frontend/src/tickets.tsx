@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
+import {
+  Link,
+  NavLink,
+  Navigate,
+  Outlet,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 import { ApiError, portal, unauthorized } from './api';
 import type { Account, Status, Ticket, TicketPage } from './api';
 import { useSession } from './session';
@@ -31,6 +39,7 @@ export function Shell() {
 
 function Workspace({ account }: { account: Account }) {
   const { logout } = useSession();
+  const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
@@ -57,17 +66,27 @@ function Workspace({ account }: { account: Account }) {
           <Brand />
         </Link>
         <nav aria-label="Navigasi portal">
-          <Link to="/tickets" className="nav-current">
+          <NavLink to="/tickets/new" className="portal-nav-link">
+            Buat laporan
+          </NavLink>
+          <NavLink
+            to="/tickets"
+            end={location.pathname === '/tickets/new'}
+            className="portal-nav-link"
+          >
             <span className="list-icon" aria-hidden="true" />
             Riwayat laporan
-          </Link>
+          </NavLink>
         </nav>
-        <div className="sidebar-help">
-          <span aria-hidden="true">↗</span>
-          <p>
-            Kirim <strong>/report</strong> ke bot WhatsApp untuk membuat laporan baru.
-          </p>
-        </div>
+        {location.pathname !== '/tickets/new' && (
+          <div className="sidebar-help">
+            <span aria-hidden="true">↗</span>
+            <p>
+              Jika nomor Anda terdaftar, kirim <strong>/report</strong> ke bot WhatsApp untuk
+              membuat laporan.
+            </p>
+          </div>
+        )}
       </aside>
       <div className="work-area">
         <header className="topbar">
@@ -110,8 +129,11 @@ type Resource<T> = {
   result?: T;
   error?: unknown;
 };
-function useResource<T>(key: string, load: (signal: AbortSignal) => Promise<T>) {
-  const { expire } = useSession();
+export function useResource<T>(
+  key: string,
+  load: (signal: AbortSignal) => Promise<T>,
+  expire: () => void,
+) {
   const [run, setRun] = useState(0);
   const [state, setState] = useState<Resource<T>>({ key, run, pending: true });
   useEffect(() => {
@@ -137,6 +159,7 @@ function useResource<T>(key: string, load: (signal: AbortSignal) => Promise<T>) 
 const statuses: Status[] = ['open', 'in_progress', 'resolved'];
 
 export function TicketHistory() {
+  const { expire } = useSession();
   const [query, setQuery] = useSearchParams();
   const location = useLocation();
   const q = query.get('q') ?? '';
@@ -149,7 +172,7 @@ export function TicketHistory() {
   if (status) filters.set('status', status);
   const key = filters.toString();
   const load = useCallback((signal: AbortSignal) => portal.tickets(key, signal), [key]);
-  const data = useResource<TicketPage>(key, load);
+  const data = useResource<TicketPage>(key, load, expire);
   const from = location.pathname + location.search;
   const options = data.result?.meta.departments ?? [];
   const departments =
@@ -224,7 +247,7 @@ export function TicketHistory() {
                 >
                   {q || status || department
                     ? 'Coba kata kunci atau filter lain.'
-                    : 'Laporan yang dicatat melalui WhatsApp akan muncul di sini.'}
+                    : 'Laporan dari formulir web dan WhatsApp akan muncul di sini.'}
                 </Feedback>
               )}
               {(data.result.meta.page > 1 || data.result.meta.has_more) && (
@@ -285,7 +308,15 @@ function Search({ initial, onSearch }: { initial: string; onSearch: (text: strin
   );
 }
 
-function TicketTable({ items, from }: { items: Ticket[]; from: string }) {
+export function TicketTable({
+  items,
+  from,
+  base = '/tickets',
+}: {
+  items: Ticket[];
+  from: string;
+  base?: string;
+}) {
   return (
     <table className="tickets-table" aria-label="Riwayat laporan">
       <thead>
@@ -300,7 +331,7 @@ function TicketTable({ items, from }: { items: Ticket[]; from: string }) {
         {items.map((item) => (
           <tr key={item.id}>
             <td>
-              <Link to={`/tickets/${item.id}`} state={{ from }} className="ticket-link">
+              <Link to={`${base}/${item.id}`} state={{ from }} className="ticket-link">
                 <span>{item.reference}</span>
                 <strong>{item.problem}</strong>
               </Link>
@@ -325,11 +356,13 @@ function TicketTable({ items, from }: { items: Ticket[]; from: string }) {
 }
 
 export function TicketDetail() {
+  const { expire } = useSession();
   const id = useParams().id ?? '';
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? '/tickets';
+  const navigation = location.state as { from?: string; submitted?: boolean } | null;
+  const from = navigation?.from ?? '/tickets';
   const load = useCallback((signal: AbortSignal) => portal.ticket(id, signal), [id]);
-  const data = useResource<Ticket>(id, load);
+  const data = useResource<Ticket>(id, load, expire);
   return (
     <>
       <Link to={from} className="back-link">
@@ -356,12 +389,21 @@ export function TicketDetail() {
           </div>
         )
       )}
-      {!data.pending && data.result && <Detail ticket={data.result} />}
+      {!data.pending && data.result && (
+        <>
+          {navigation?.submitted && (
+            <p className="inline-message" role="status">
+              Laporan {data.result.reference} berhasil dikirim.
+            </p>
+          )}
+          <Detail ticket={data.result} />
+        </>
+      )}
     </>
   );
 }
 
-function Detail({ ticket }: { ticket: Ticket }) {
+export function Detail({ ticket }: { ticket: Ticket }) {
   return (
     <>
       <div className="page-heading detail-heading">
@@ -385,6 +427,8 @@ function Detail({ ticket }: { ticket: Ticket }) {
         <aside className="panel report-metadata">
           <h2>Waktu laporan</h2>
           <dl>
+            <dt>Sumber</dt>
+            <dd>{ticket.source === 'web' ? 'Formulir web' : 'WhatsApp'}</dd>
             <dt>Dibuat</dt>
             <dd>
               <time dateTime={ticket.created_at}>{dateLabel(ticket.created_at)}</time>

@@ -20,6 +20,7 @@ type Config struct {
 	DatabaseURL, Address, Origin, TrustedProxy string
 	Secure                                     bool
 	Meta                                       Meta
+	MetaWarning                                string
 }
 
 func Env() error {
@@ -54,16 +55,30 @@ func Load() (Config, error) {
 	if err != nil || origin.Host == "" || origin.User != nil || c.Origin != origin.Scheme+"://"+origin.Host || (origin.Scheme != "https" && (origin.Scheme != "http" || c.Secure)) {
 		return c, errors.New("PORTAL_ORIGIN must be an exact origin, using HTTPS in production")
 	}
+	c.Meta, c.MetaWarning = loadMeta()
+	return c, nil
+}
+
+func loadMeta() (Meta, string) {
+	m := Meta{
+		AppSecret:   os.Getenv("META_APP_SECRET"),
+		VerifyToken: os.Getenv("META_VERIFY_TOKEN"),
+		SenderID:    os.Getenv("META_PHONE_NUMBER_ID"),
+		AccessToken: os.Getenv("META_ACCESS_TOKEN"),
+		Version:     os.Getenv("META_GRAPH_VERSION"),
+	}
+	if m == (Meta{}) {
+		return m, ""
+	}
+	if m.AppSecret == "" || m.VerifyToken == "" || m.AccessToken == "" ||
+		!regexp.MustCompile("^[0-9]+$").MatchString(m.SenderID) ||
+		!regexp.MustCompile("^v[0-9]+[.][0-9]+$").MatchString(m.Version) {
+		return Meta{}, "Meta requires an app secret, verification token, test sender ID, access token and Graph API version"
+	}
 	skew, err := strconv.Atoi(value("META_MAX_FUTURE_SKEW_SECONDS", "60"))
 	if err != nil || skew < 0 || skew > 120 {
-		return c, errors.New("invalid META_MAX_FUTURE_SKEW_SECONDS")
+		return Meta{}, "invalid META_MAX_FUTURE_SKEW_SECONDS"
 	}
-	c.Meta = Meta{os.Getenv("META_APP_SECRET"), os.Getenv("META_VERIFY_TOKEN"), os.Getenv("META_PHONE_NUMBER_ID"), os.Getenv("META_ACCESS_TOKEN"), os.Getenv("META_GRAPH_VERSION"), time.Duration(skew) * time.Second}
-	m := c.Meta
-	if m.AppSecret != "" || m.VerifyToken != "" || m.SenderID != "" || m.AccessToken != "" || m.Version != "" {
-		if m.AppSecret == "" || m.VerifyToken == "" || m.AccessToken == "" || !regexp.MustCompile("^[0-9]+$").MatchString(m.SenderID) || !regexp.MustCompile("^v[0-9]+[.][0-9]+$").MatchString(m.Version) {
-			return c, errors.New("Meta configuration requires app secret, verification token, test sender ID, access token and Graph API version")
-		}
-	}
-	return c, nil
+	m.Skew = time.Duration(skew) * time.Second
+	return m, ""
 }

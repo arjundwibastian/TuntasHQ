@@ -27,10 +27,18 @@ const (
 	Resolved   Status = "resolved"
 )
 
+type TicketSource string
+
+const (
+	WhatsAppSource TicketSource = "whatsapp"
+	WebSource      TicketSource = "web"
+)
+
 type Ticket struct {
 	ID, Reference, Department, Problem, Location string
 	ReporterID                                   *string
 	Status                                       Status
+	Source                                       TicketSource
 	CreatedAt, UpdatedAt                         time.Time
 	ResolvedAt                                   *time.Time
 }

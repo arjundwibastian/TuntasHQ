@@ -31,7 +31,7 @@ go build ./...
 go test -race -count=1 ./...
 ```
 
-Each PostgreSQL test uses a newly created schema in the specified `_test` database and drops only that schema on exit. The suite covers duplicate submissions, cancellation, outbox rollback and dispatch recovery, timeout arbitration, stale work, action resolution races and rollback, final-action protection, reporter revocation and expiry, and retention after deletion. A connection error fails the test when the URL is supplied.
+Each PostgreSQL test uses a newly created schema in the specified `_test` database and drops only that schema on exit. The suite covers web and WhatsApp intake, concurrent web retries, admin edits and deletion, WhatsApp cancellation, outbox rollback and recovery, resolution races, final-action protection, reporter revocation, and expiry. A connection error fails the test when the URL is supplied.
 
 ## Verify the frontend and real browser
 
@@ -59,7 +59,7 @@ $env:PSQL_PATH = 'C:\Program Files\PostgreSQL\18\bin\psql.exe'
 npm run test:browser --prefix frontend
 ```
 
-Adjust the executable paths for your installation. The runner provisions a reporter through the Go admin API and seeds synthetic shared history into the dedicated database. Chromium exercises the real React app through Vite, Go, and PostgreSQL. It checks login, refresh, list/detail, combined filters, literal search, pagination, mobile overflow, server-side logout, database expiry, and administrative deactivation. Use another empty browser database for a rerun, since the fixture rejects populated databases.
+Adjust the executable paths for your installation. The runner provisions a reporter through the Go admin API and seeds synthetic shared history into the dedicated database. Chromium exercises the real React app through Vite, Go, and PostgreSQL. It checks web submission, reporter access limits, admin edit and resolution, deletion from shared history, login, filters, mobile overflow, logout, expiry, and deactivation. Use another empty browser database for a rerun, since the fixture rejects populated databases.
 
 ## Live Meta and recovery evidence still needed
 

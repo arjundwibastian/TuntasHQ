@@ -27,6 +27,7 @@ func (i *identity) Login(_ context.Context, in usecase.LoginInput) (usecase.Logi
 	return usecase.LoginOutput{Actor: domain.Actor{ID: "reporter-id", Username: "reporter", Department: "Akademik"}, Token: "reporter-token", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 func (i *identity) Logout(_ context.Context, token string) error { i.loggedOut = token; return nil }
+func (i *identity) AdminLogout(context.Context, string) error    { return nil }
 func (i *identity) Actor(_ context.Context, portal bool, token string) (domain.Actor, error) {
 	if portal && token == "reporter-token" && token != i.loggedOut {
 		return domain.Actor{ID: "reporter-id", Username: "reporter", Department: "Akademik"}, nil
@@ -53,6 +54,24 @@ func (history) PortalDetail(_ context.Context, actor domain.Actor, id string) (d
 }
 func (history) AdminDetail(context.Context, domain.Actor, string) (usecase.TicketDetail, error) {
 	return usecase.TicketDetail{}, domain.Missing
+}
+func (history) PortalSubmit(_ context.Context, actor domain.Actor, problem, location, key string) (domain.Ticket, bool, error) {
+	if actor.ID != "reporter-id" || problem != "Printer" || location != "Lab" {
+		return domain.Ticket{}, false, domain.Invalid
+	}
+	return domain.Ticket{ID: "ticket-id", Reference: "THQ-01", Problem: problem, Location: location, Source: domain.WebSource}, key == "", nil
+}
+func (history) Update(_ context.Context, actor domain.Actor, id string, fields usecase.TicketFields) (domain.Ticket, error) {
+	if actor.ID != "admin-id" || id != "ticket-id" || fields.Location == nil {
+		return domain.Ticket{}, domain.Invalid
+	}
+	return domain.Ticket{ID: id, Location: *fields.Location}, nil
+}
+func (history) Delete(_ context.Context, actor domain.Actor, id string) error {
+	if actor.ID != "admin-id" || id != "ticket-id" {
+		return domain.Invalid
+	}
+	return nil
 }
 func (history) Action(context.Context, usecase.ActionInput, usecase.ActionOperation) (domain.Action, error) {
 	return domain.Action{}, domain.Conflict
@@ -120,6 +139,36 @@ func TestPortalWireContractAndScope(t *testing.T) {
 		t.Fatal(w.Code, w.Body)
 	}
 	if w := request("POST", "/api/portal/tickets/ticket-id", "", "", "", cookie); w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD" {
+		t.Fatal(w.Code, w.Body)
+	}
+	const report = `{"problem":"Printer","location":"Lab"}`
+	if w := request("POST", "/api/portal/tickets", report, origin, "admin-token", nil); w.Code != 401 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := request("POST", "/api/portal/tickets", report, "https://other.example", "", cookie); w.Code != 403 {
+		t.Fatal(w.Code, w.Body)
+	}
+	for _, body := range []string{`{"problem":"Printer"}`, `{"problem":"Printer","location":"Lab","status":"resolved"}`, `{"problem":"Printer","location":"Lab","department_name":"Other"}`} {
+		if w := request("POST", "/api/portal/tickets", body, origin, "", cookie); w.Code != 400 {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	created := request("POST", "/api/portal/tickets", report, origin, "", cookie)
+	if created.Code != 201 || created.Header().Get("Location") != "/api/portal/tickets/ticket-id" || !strings.Contains(created.Body.String(), `"source":"web"`) {
+		t.Fatal(created.Code, created.Body)
+	}
+	for _, method := range []string{"PATCH", "DELETE"} {
+		if w := request(method, "/api/portal/tickets/ticket-id", "", origin, "", cookie); w.Code != 405 {
+			t.Fatal(w.Code, w.Body)
+		}
+		if w := request(method, "/api/tickets/ticket-id", "", origin, "", cookie); w.Code != 401 {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	if w := request("PATCH", "/api/tickets/ticket-id", `{"location":"Lab 2"}`, "", "admin-token", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Lab 2") {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := request("DELETE", "/api/tickets/ticket-id", "", "", "admin-token", nil); w.Code != 204 {
 		t.Fatal(w.Code, w.Body)
 	}
 	logout := request("POST", "/api/portal/auth/logout", "", origin, "", cookie)

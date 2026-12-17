@@ -58,8 +58,12 @@ func (s *Store) FindActor(ctx context.Context, reporter bool, digest string) (do
 	}
 	return a, translate(err)
 }
-func (s *Store) DeleteReporterSession(ctx context.Context, digest string) error {
-	_, err := s.pool.Exec(ctx, "DELETE FROM reporter_sessions WHERE token_hash=$1", digest)
+func (s *Store) DeleteSession(ctx context.Context, reporter bool, digest string) error {
+	query := "DELETE FROM admin_sessions WHERE token_hash=$1"
+	if reporter {
+		query = "DELETE FROM reporter_sessions WHERE token_hash=$1"
+	}
+	_, err := s.pool.Exec(ctx, query, digest)
 	return translate(err)
 }
 func (s *Store) SetupAdmin(ctx context.Context, username, hash string) error {

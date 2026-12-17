@@ -2,20 +2,21 @@ package db
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"tuntashq/internal/domain"
 	"tuntashq/internal/usecase"
 )
 
-const ticketColumns = "id,reference,department_name,problem,location,status,created_at,updated_at,resolved_at"
+const ticketColumns = "id,reference,department_name,problem,location,status,source,created_at,updated_at,resolved_at"
 const actionColumns = "id,ticket_id,kind,details,created_by,created_at,updated_by,updated_at"
-const ticketFilters = ` WHERE ($1='' OR status=$1) AND ($2='' OR department_name=$2)
+const ticketFilters = ` WHERE deleted_at IS NULL AND ($1='' OR status=$1) AND ($2='' OR department_name=$2)
  AND ($3='' OR strpos(lower(reference),lower($3))>0 OR strpos(lower(problem),lower($3))>0)`
 
 func scanTicket(row scanner, admin bool) (domain.Ticket, error) {
 	var t domain.Ticket
-	fields := []any{&t.ID, &t.Reference, &t.Department, &t.Problem, &t.Location, &t.Status, &t.CreatedAt, &t.UpdatedAt, &t.ResolvedAt}
+	fields := []any{&t.ID, &t.Reference, &t.Department, &t.Problem, &t.Location, &t.Status, &t.Source, &t.CreatedAt, &t.UpdatedAt, &t.ResolvedAt}
 	if admin {
 		fields = append(fields, &t.ReporterID)
 	}
@@ -55,7 +56,7 @@ func (s *Store) SearchTickets(ctx context.Context, f usecase.TicketFilter, porta
 		if err := tx.QueryRow(ctx, "SELECT count(*) FROM tickets"+ticketFilters, f.Status, f.Department, f.Query).Scan(&result.Total); err != nil {
 			return err
 		}
-		options, err := tx.Query(ctx, "SELECT DISTINCT department_name FROM tickets ORDER BY department_name")
+		options, err := tx.Query(ctx, "SELECT DISTINCT department_name FROM tickets WHERE deleted_at IS NULL ORDER BY department_name")
 		if err != nil {
 			return err
 		}
@@ -72,13 +73,13 @@ func (s *Store) SearchTickets(ctx context.Context, f usecase.TicketFilter, porta
 	return result, err
 }
 func (s *Store) ReadPortalTicket(ctx context.Context, id string) (domain.Ticket, error) {
-	t, err := scanTicket(s.pool.QueryRow(ctx, "SELECT "+ticketColumns+" FROM tickets WHERE id=$1", id), false)
+	t, err := scanTicket(s.pool.QueryRow(ctx, "SELECT "+ticketColumns+" FROM tickets WHERE id=$1 AND deleted_at IS NULL", id), false)
 	return t, translate(err)
 }
 func (s *Store) ReadAdminTicket(ctx context.Context, id string) (usecase.TicketDetail, error) {
 	var result usecase.TicketDetail
 	err := s.snapshot(ctx, func(tx pgx.Tx) error {
-		t, err := scanTicket(tx.QueryRow(ctx, "SELECT "+ticketColumns+",reporter_id FROM tickets WHERE id=$1", id), true)
+		t, err := scanTicket(tx.QueryRow(ctx, "SELECT "+ticketColumns+",reporter_id FROM tickets WHERE id=$1 AND deleted_at IS NULL", id), true)
 		if err != nil {
 			return err
 		}
@@ -99,11 +100,68 @@ func (s *Store) ReadAdminTicket(ctx context.Context, id string) (usecase.TicketD
 	})
 	return result, err
 }
+func insertTicket(ctx context.Context, tx pgx.Tx, reporterID, department, problem, location string, source domain.TicketSource, sessionID, requestID string) (domain.Ticket, error) {
+	return scanTicket(tx.QueryRow(ctx, `INSERT INTO tickets(reporter_id,department_name,problem,location,source,session_id,web_request_id)
+  VALUES($1,$2,$3,$4,$5,NULLIF($6,'')::uuid,NULLIF($7,'')::uuid) RETURNING `+ticketColumns,
+		reporterID, department, problem, location, source, sessionID, requestID), false)
+}
+func (s *Store) SubmitWebTicket(ctx context.Context, reporterID, problem, location, requestID string) (domain.Ticket, bool, error) {
+	var ticket domain.Ticket
+	var created bool
+	err := s.write(ctx, func(tx pgx.Tx) error {
+		var department string
+		err := tx.QueryRow(ctx, "SELECT department_name FROM reporters WHERE id=$1 AND active AND username IS NOT NULL FOR UPDATE", reporterID).Scan(&department)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Unauthorized
+		}
+		if err != nil {
+			return err
+		}
+		if requestID != "" {
+			var deleted bool
+			err := tx.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM tickets WHERE reporter_id=$1 AND web_request_id=$2 FOR UPDATE", reporterID, requestID).Scan(&deleted)
+			switch {
+			case err == nil && deleted:
+				return domain.Missing
+			case err == nil:
+				ticket, err = scanTicket(tx.QueryRow(ctx, "SELECT "+ticketColumns+" FROM tickets WHERE reporter_id=$1 AND web_request_id=$2", reporterID, requestID), false)
+				return err
+			case !errors.Is(err, pgx.ErrNoRows):
+				return err
+			}
+		}
+		ticket, err = insertTicket(ctx, tx, reporterID, department, problem, location, domain.WebSource, "", requestID)
+		created = err == nil
+		return err
+	})
+	return ticket, created, err
+}
+func (s *Store) UpdateTicket(ctx context.Context, id string, fields usecase.TicketFields) (domain.Ticket, error) {
+	t, err := scanTicket(s.pool.QueryRow(ctx, `UPDATE tickets SET problem=coalesce($2,problem),location=coalesce($3,location),
+  updated_at=clock_timestamp() WHERE id=$1 AND deleted_at IS NULL RETURNING `+ticketColumns+",reporter_id",
+		id, fields.Problem, fields.Location), true)
+	return t, translate(err)
+}
+func (s *Store) DeleteTicket(ctx context.Context, id, adminID string) error {
+	return s.write(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE tickets SET deleted_at=clock_timestamp(),deleted_by=$2
+  WHERE id=$1 AND deleted_at IS NULL`, id, adminID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return domain.Missing
+		}
+		_, err = tx.Exec(ctx, `UPDATE outgoing_messages SET state='cancelled',last_error='ticket_deleted',updated_at=clock_timestamp()
+  WHERE ticket_id=$1 AND state IN ('pending','claimed')`, id)
+		return err
+	})
+}
 func (s *Store) MutateAction(ctx context.Context, in usecase.ActionInput, op usecase.ActionOperation, decide func(domain.Status, string) (usecase.ActionMutation, error)) (domain.Action, error) {
 	var result domain.Action
 	err := s.write(ctx, func(tx pgx.Tx) error {
 		var status domain.Status
-		if err := tx.QueryRow(ctx, "SELECT status FROM tickets WHERE id=$1 FOR UPDATE", in.TicketID).Scan(&status); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT status FROM tickets WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", in.TicketID).Scan(&status); err != nil {
 			return err
 		}
 		var kind string

@@ -43,6 +43,13 @@ func ReporterToken(r *http.Request) string {
 	}
 	return c.Value
 }
+func AdminToken(r *http.Request) string {
+	scheme, value, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if ok && strings.EqualFold(scheme, "Bearer") {
+		return value
+	}
+	return ""
+}
 func ClearCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{Name: CookieName, Path: "/api/portal", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: secure, MaxAge: -1, Expires: time.Unix(1, 0).UTC()})
 }
@@ -53,10 +60,7 @@ func Auth(auth authReader, write WriteError, reporter, secure bool) func(http.Ha
 			if reporter {
 				token = ReporterToken(r)
 			} else {
-				scheme, value, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-				if ok && strings.EqualFold(scheme, "Bearer") {
-					token = value
-				}
+				token = AdminToken(r)
 			}
 			actor, err := auth.Actor(r.Context(), reporter, token)
 			if err != nil {
