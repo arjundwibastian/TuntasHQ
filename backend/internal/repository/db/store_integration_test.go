@@ -227,9 +227,9 @@ func TestPostgresWebAndWhatsAppIntakeAndAdminManagement(t *testing.T) {
 
 func TestPostgresReportRollbackDuplicateCancellationAndRetention(t *testing.T) {
 	f := newFixture(t)
-	now := time.Now().UTC().Truncate(time.Second)
 	phone := f.reporter.Phone
 	other := f.createReporter("Akademik", "+6281234567891", "akademik-2")
+	now := time.Now().UTC().Truncate(time.Second)
 	f.receive(f.message("unknown", "+6281234567898", "text", "/report", now))
 	if f.count("SELECT count(*) FROM outgoing_messages") != 0 {
 		t.Fatal("unknown sender got outgoing work")
@@ -267,8 +267,11 @@ func TestPostgresReportRollbackDuplicateCancellationAndRetention(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if f.count("SELECT count(*) FROM tickets") != 1 || f.count("SELECT count(*) FROM outgoing_messages WHERE purpose='acknowledgment'") != 1 || f.count("SELECT count(*) FROM outgoing_messages WHERE reporter_id=$1 AND purpose='prompt' AND state='cancelled'", other.ID) != 1 {
-		t.Fatal("duplicate submission or cancellation leak")
+	ticketCount := f.count("SELECT count(*) FROM tickets")
+	acknowledgmentCount := f.count("SELECT count(*) FROM outgoing_messages WHERE purpose='acknowledgment'")
+	cancelledPromptCount := f.count("SELECT count(*) FROM outgoing_messages WHERE reporter_id=$1 AND purpose='prompt' AND state='cancelled'", other.ID)
+	if ticketCount != 1 || acknowledgmentCount != 1 || cancelledPromptCount != 1 {
+		t.Fatalf("expected one ticket, one acknowledgment and one cancelled prompt, got %d, %d and %d", ticketCount, acknowledgmentCount, cancelledPromptCount)
 	}
 	result, err := f.tickets.List(f.ctx, domain.Actor{ID: other.ID, Role: domain.ReporterRole}, usecase.TicketFilter{Query: "%_", Page: usecase.Page{Number: 1, Limit: 20}}, true)
 	if err != nil || result.Total != 1 || len(result.Items) != 1 || result.Items[0].ReporterID != nil {
